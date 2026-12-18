@@ -1,0 +1,12 @@
+.DS_Store
+build/
+dist/
+work/
+outputs/
+Windows/artifacts/
+Windows/dist/
+Windows/evidence/
+Windows/**/bin/
+Windows/**/obj/
+*.user
+*.suo

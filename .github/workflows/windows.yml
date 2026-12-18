@@ -1,0 +1,182 @@
+name: Windows 测试机与构建机
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-test:
+    name: Windows 测试机 · 核心、CLI、WPF 自检
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+          global-json-file: Windows/global.json
+
+      - name: 环境信息
+        shell: pwsh
+        run: |
+          dotnet --info
+          $PSVersionTable
+
+      - name: 构建 Core、CLI、自检器
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet build Windows/src/NoCompress.Core/NoCompress.Core.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Core build failed" }
+          dotnet build Windows/src/NoCompress.Cli/NoCompress.Cli.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "CLI build failed" }
+          dotnet build Windows/src/NoCompress.SelfTest/NoCompress.SelfTest.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "SelfTest build failed" }
+
+      - name: GitHub 测试机运行 Core 与集成测试
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force Windows/evidence | Out-Null
+          dotnet run --project Windows/src/NoCompress.SelfTest/NoCompress.SelfTest.csproj `
+            -c Release --no-build -- --report Windows/evidence/selftest.json
+          if ($LASTEXITCODE -ne 0) { throw "NoCompress self-test failed" }
+          $report = Get-Content Windows/evidence/selftest.json -Raw | ConvertFrom-Json
+          if (-not $report.ok) { throw "Self-test report is not ok" }
+          Write-Host "Self-test passed: $($report.passed) tests"
+
+      - name: GitHub 测试机运行 CLI 烟雾测试
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "nocompress-cli-smoke"
+          $src = Join-Path $tmp "src"
+          $out = Join-Path $tmp "out"
+          New-Item -ItemType Directory -Force $src, $out | Out-Null
+          $file = Join-Path $src "smoke.txt"
+          "NoCompress Windows CLI smoke test" | Set-Content -LiteralPath $file -Encoding utf8
+          $cli = Resolve-Path "Windows/src/NoCompress.Cli/bin/Release/net8.0-windows/NoCompress.Cli.exe"
+          & $cli --percent 1000 --jitter 100 --to $out $file
+          if ($LASTEXITCODE -ne 0) { throw "CLI inflate failed" }
+          $zip = Join-Path $out "smoke.zip"
+          if (-not (Test-Path $zip)) { throw "CLI did not replace the suffix with .zip" }
+          $extractOut = Join-Path $tmp "extract"
+          New-Item -ItemType Directory -Force $extractOut | Out-Null
+          & $cli --extract --to $extractOut $zip
+          if ($LASTEXITCODE -ne 0) { throw "CLI extract failed" }
+          if ((Get-FileHash $file).Hash -ne (Get-FileHash (Join-Path $extractOut "smoke.txt")).Hash) {
+            throw "CLI extracted content differs"
+          }
+          @{ ok = $true; zip = $zip; extracted = (Join-Path $extractOut "smoke.txt") } |
+            ConvertTo-Json | Set-Content Windows/evidence/cli-smoke.json -Encoding utf8
+
+      - name: GitHub 测试机运行 WPF 窗口自检
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet build Windows/src/NoCompress.App/NoCompress.App.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "WPF build failed" }
+          $exe = Resolve-Path "Windows/src/NoCompress.App/bin/Release/net8.0-windows/NoCompress.exe"
+          $report = Join-Path (Resolve-Path "Windows/evidence") "ui-selftest.json"
+          $process = Start-Process -FilePath $exe -ArgumentList @("--ui-self-test", $report) -PassThru
+          if (-not $process.WaitForExit(60000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "WPF UI self-test timed out"
+          }
+          if ($process.ExitCode -ne 0) { throw "WPF UI self-test exit code $($process.ExitCode)" }
+          if (-not (Test-Path $report)) { throw "WPF UI self-test report missing" }
+          $json = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $json.ok) { throw "WPF UI self-test failed: $($json.error)" }
+          if ($json.addedEntryCount -ne 0) { throw "WPF UI output added entries" }
+
+      - name: 上传测试机证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-test-evidence
+          path: Windows/evidence/
+          if-no-files-found: warn
+
+  windows-build-installer:
+    name: Windows 构建机 · 发布并构建 EXE 安装包
+    needs: windows-test
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+          global-json-file: Windows/global.json
+
+      - name: 在构建机编译自包含应用与 Inno Setup 安装包
+        shell: pwsh
+        run: |
+          & Windows/installer/build_installer.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+
+      - name: 静默安装、验证右键菜单并静默卸载
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.0.0.exe"
+          $install = Start-Process -FilePath $setup `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-") `
+            -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Silent install failed: $($install.ExitCode)" }
+
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\NoCompress"
+          $app = Join-Path $installDir "NoCompress.exe"
+          if (-not (Test-Path $app)) { throw "Installed NoCompress.exe is missing" }
+          if ((Get-Item $app).Length -lt 1MB) { throw "Installed app is unexpectedly small" }
+
+          $expected = @{
+            "*\shell\NoCompressInflateTo" = "膨胀到……"
+            "*\shell\NoCompressInflateHere" = "膨胀到当前文件夹"
+            "Directory\shell\NoCompressInflateTo" = "膨胀到……"
+            "Directory\shell\NoCompressInflateHere" = "膨胀到当前文件夹"
+            "SystemFileAssociations\.zip\shell\NoCompressExtractTo" = "解膨到……"
+            "SystemFileAssociations\.zip\shell\NoCompressExtractHere" = "解膨到当前文件夹"
+          }
+          foreach ($entry in $expected.GetEnumerator()) {
+            $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Software\Classes\$($entry.Key)")
+            if (-not $key) { throw "Missing registry key: $($entry.Key)" }
+            $label = $key.GetValue("MUIVerb")
+            if ($label -ne $entry.Value) { throw "Wrong menu label for $($entry.Key): $label" }
+            $commandKey = $key.OpenSubKey("command")
+            $command = $commandKey.GetValue("")
+            if ($command -notlike "*NoCompress.exe*" -or $command -notlike "*%1*") {
+              throw "Wrong command for $($entry.Key): $command"
+            }
+            $key.Dispose()
+            $commandKey.Dispose()
+          }
+          Write-Host "Installed EXE and six context-menu verbs verified."
+
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path $uninstaller)) { throw "Uninstaller missing" }
+          $uninstall = Start-Process -FilePath $uninstaller `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") `
+            -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0) { throw "Silent uninstall failed: $($uninstall.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $app) { throw "Installed app remained after uninstall" }
+          $leftover = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(
+            "Software\Classes\*\shell\NoCompressInflateTo")
+          if ($leftover) { $leftover.Dispose(); throw "Context menu key remained after uninstall" }
+
+      - name: 上传 Windows EXE 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoCompress-Windows-x64-Setup
+          path: Windows/dist/NoCompress-Setup-1.0.0.exe
+          if-no-files-found: error

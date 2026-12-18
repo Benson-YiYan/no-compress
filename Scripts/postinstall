@@ -1,0 +1,29 @@
+#!/bin/bash
+set -u
+
+APP="/Applications/不压缩包.app"
+EXTENSION="$APP/Contents/PlugIns/NoCompressFinder.appex"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+CONSOLE_USER="$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)"
+if [ -z "$CONSOLE_USER" ] || [ "$CONSOLE_USER" = "loginwindow" ] || [ "$CONSOLE_USER" = "root" ]; then
+    CONSOLE_USER="apple"
+fi
+CONSOLE_UID="$(/usr/bin/id -u "$CONSOLE_USER" 2>/dev/null || echo 501)"
+
+run_as_console_user() {
+    if [ "$(/usr/bin/id -u)" = "0" ] && [ "$CONSOLE_UID" != "0" ]; then
+        /bin/launchctl asuser "$CONSOLE_UID" /usr/bin/sudo -u "$CONSOLE_USER" "$@"
+    else
+        "$@"
+    fi
+}
+
+/usr/bin/xattr -dr com.apple.quarantine "$APP" >/dev/null 2>&1 || true
+run_as_console_user /usr/bin/killall -x "不压缩包" >/dev/null 2>&1 || true
+run_as_console_user "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
+run_as_console_user /usr/bin/pluginkit -a "$EXTENSION" >/dev/null 2>&1 || true
+run_as_console_user /usr/bin/pluginkit -e use -i com.benson.nocompress.finder >/dev/null 2>&1 || true
+/usr/bin/killall PlugInKitAgent >/dev/null 2>&1 || true
+/usr/bin/killall pbs >/dev/null 2>&1 || true
+
+exit 0
