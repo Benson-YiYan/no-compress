@@ -34,27 +34,23 @@ if (-not (Test-Path (Join-Path $publishDir "NoCompress.exe"))) {
     throw "NoCompress.exe was not published."
 }
 
-$isccCandidates = @(
-    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-    "C:\Program Files\Inno Setup 6\ISCC.exe"
-)
-$iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) {
-    $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($command) {
-        $iscc = $command.Source
+$temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$toolRoot = Join-Path $temporary "NoCompress-Inno-7.1.0"
+$iscc = Join-Path $toolRoot "ISCC.exe"
+if (-not (Test-Path $iscc)) {
+    Write-Host "下载固定版本的 Inno Setup 7.1.0…"
+    $download = Join-Path $temporary "NoCompress-innosetup-7.1.0.exe"
+    Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/is-7_1_0/innosetup-7.1.0-x64.exe" -OutFile $download
+    $expected = "0362a383ed217d4c4239b5933866dd96d3eb2102737da92f80f6057a4b40df2f"
+    if ((Get-FileHash $download -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+        throw "Inno Setup compiler checksum failed."
     }
-}
-if (-not $iscc) {
-    Write-Host "安装 Inno Setup 编译器…"
-    choco install innosetup -y --no-progress --limit-output
-    if ($LASTEXITCODE -ne 0) {
-        throw "choco install innosetup failed: $LASTEXITCODE"
+    $installation = Start-Process -FilePath $download `
+        -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=`"$toolRoot`"") `
+        -Wait -PassThru
+    if ($installation.ExitCode -ne 0 -or -not (Test-Path $iscc)) {
+        throw "Inno Setup 7.1.0 compiler install failed."
     }
-    $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-}
-if (-not $iscc) {
-    throw "ISCC.exe not found after installing Inno Setup."
 }
 
 Write-Host "编译 EXE 安装包…"
