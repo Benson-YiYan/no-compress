@@ -138,11 +138,11 @@ public static class ZipExtractor
 
                 var normalized = NormalizeArchivePath(name);
                 var unixMode = (ushort)((external >> 16) & 0xFFFF);
-                var type = (ushort)(unixMode & 0o170000);
+                var type = (ushort)(unixMode & 0xF000);
                 EntryKind kind;
-                if (name.EndsWith('/') || type == 0o040000 || ((external & 0x10) != 0 && type == 0))
+                if (name.EndsWith('/') || type == 0x4000 || ((external & 0x10) != 0 && type == 0))
                     kind = EntryKind.Directory;
-                else if (type == 0o120000)
+                else if (type == 0xA000)
                     kind = EntryKind.SymbolicLink;
                 else
                     kind = EntryKind.RegularFile;
