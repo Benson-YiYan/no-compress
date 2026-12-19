@@ -55,8 +55,14 @@ int wmain(int argc, wchar_t** argv) {
         const auto zip = temp / L"有 空格.ZIP";
         const auto zip2 = temp / L"second.zip";
         std::ofstream(text) << "test";
-        std::ofstream(zip) << "test";
-        std::ofstream(zip2) << "test";
+        const unsigned char emptyZip[] = {
+            0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        };
+        for (const auto& path : {zip, zip2}) {
+            std::ofstream stream(path, std::ios::binary);
+            stream.write(reinterpret_cast<const char*>(emptyZip), sizeof(emptyZip));
+        }
         const wchar_t* titles[] = {L"膨胀到……", L"膨胀到当前文件夹", L"解膨到……", L"解膨到当前文件夹"};
         for (unsigned i = 0; i < 4; ++i) {
             CLSID clsid{0x68bc6d10, 0x4507, 0x4c44, {0x9c, 0x30, 0x88, 0x48, 0x23, 0xab, 0xc1, static_cast<BYTE>(1 + i)}};

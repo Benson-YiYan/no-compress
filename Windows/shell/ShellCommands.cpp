@@ -90,13 +90,18 @@ public:
             IShellItem* item{};
             if (FAILED(items->GetItemAt(i, &item))) return S_OK;
             SFGAOF attributes{};
-            const HRESULT hr = item->GetAttributes(SFGAO_FILESYSTEM | SFGAO_FOLDER, &attributes);
+            const HRESULT hr = item->GetAttributes(SFGAO_FILESYSTEM, &attributes);
             LPWSTR path{};
             const HRESULT pathHr = item->GetDisplayName(SIGDN_FILESYSPATH, &path);
             item->Release();
+            // A real ZIP may advertise SFGAO_FOLDER because Explorer treats it as a
+            // compressed-folder namespace. Check the physical filesystem instead.
+            const DWORD fileAttributes = index_ >= 2 && path ? GetFileAttributesW(path) : INVALID_FILE_ATTRIBUTES;
             const bool eligible = SUCCEEDED(hr) && (attributes & SFGAO_FILESYSTEM)
                 && SUCCEEDED(pathHr) && path
-                && (index_ < 2 || (!(attributes & SFGAO_FOLDER) && _wcsicmp(PathFindExtensionW(path), L".zip") == 0));
+                && (index_ < 2 || (fileAttributes != INVALID_FILE_ATTRIBUTES
+                    && !(fileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    && _wcsicmp(PathFindExtensionW(path), L".zip") == 0));
             CoTaskMemFree(path);
             if (!eligible) return S_OK;
         }
