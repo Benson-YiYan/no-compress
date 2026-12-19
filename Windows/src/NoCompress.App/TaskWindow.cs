@@ -14,7 +14,7 @@ using Windows.Storage.Streams;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
-using Windows.UI.Text;
+using FontWeights = Microsoft.UI.Text.FontWeights;
 using Microsoft.Win32;
 using NoCompress.Core;
 
