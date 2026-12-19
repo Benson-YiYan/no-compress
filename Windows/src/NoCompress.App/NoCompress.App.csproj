@@ -4,6 +4,7 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
+    <ProjectPriFileName>resources.pri</ProjectPriFileName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
@@ -28,4 +29,19 @@
     <ProjectReference Include="..\NoCompress.Core\NoCompress.Core.csproj" />
     <Content Include="Assets\NoCompress.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Unpackaged MRT Core builds generate the PRI but do not add it to publish.
+       resources.pri also works when the Explorer sparse identity is registered.
+       https://github.com/microsoft/WindowsAppSDK/issues/6720 -->
+  <Target Name="PublishWinUIResourceIndex"
+          BeforeTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="$(GenerateProjectPriFile)">
+    <Error Condition="!Exists('$(ProjectPriFullPath)')"
+           Text="The WinUI resource index was not generated: $(ProjectPriFullPath)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(ProjectPriFullPath)">
+        <RelativePath>$(ProjectPriFileName)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

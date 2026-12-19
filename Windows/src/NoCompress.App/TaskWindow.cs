@@ -87,6 +87,12 @@ public sealed class TaskWindow : Window
     private readonly TextBlock _resultPath = new();
     private readonly StackPanel _resultRows = new();
     private readonly StackPanel _resultButtons = new();
+    private readonly StackPanel _prepButtons = new();
+    private readonly StackPanel _progressButtons = new();
+    private readonly TextBlock _destinationSummary = new();
+    private readonly Border _resultPathCard = new();
+    private readonly Border _resultDetailsCard = new();
+    private readonly InfoBar _cancelInfo = new();
 
     public TaskWindow(string? action, string? sourcePath, string? selfTestReport = null)
     {
@@ -99,8 +105,8 @@ public sealed class TaskWindow : Window
         SystemBackdrop = new MicaBackdrop();
         var scale = Math.Max(1, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
-        var width = Math.Min((int)(800 * scale), area?.WorkArea.Width ?? (int)(800 * scale));
-        var height = Math.Min((int)(740 * scale), area?.WorkArea.Height ?? (int)(740 * scale));
+        var width = Math.Min((int)(640 * scale), area?.WorkArea.Width ?? (int)(640 * scale));
+        var height = Math.Min((int)(420 * scale), area?.WorkArea.Height ?? (int)(420 * scale));
         AppWindow.Resize(new SizeInt32(width, height));
         if (area is not null)
             AppWindow.Move(new PointInt32(
@@ -127,13 +133,28 @@ public sealed class TaskWindow : Window
         Closed += (_, _) => _control?.Cancel();
     }
 
+    private void ResizeForStage(int logicalHeight)
+    {
+        var scale = Math.Max(1, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        var height = Math.Min((int)(logicalHeight * scale), area?.WorkArea.Height ?? (int)(logicalHeight * scale));
+        AppWindow.Resize(new SizeInt32(AppWindow.Size.Width, height));
+        if (area is not null)
+        {
+            var position = AppWindow.Position;
+            var y = Math.Clamp(position.Y, area.WorkArea.Y, Math.Max(area.WorkArea.Y, area.WorkArea.Y + area.WorkArea.Height - height));
+            if (y != position.Y) AppWindow.Move(new PointInt32(position.X, y));
+        }
+    }
+
     private void BuildLayout()
     {
         _root.RequestedTheme = ElementTheme.Default;
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.Children.Add(BuildHeader());
-        var content = new Grid { Margin = new Thickness(28, 8, 28, 28) };
+        var content = new Grid { Margin = new Thickness(24, 0, 24, 24) };
         content.Children.Add(_prepPanel);
         content.Children.Add(_progressPanel);
         content.Children.Add(_resultPanel);
@@ -146,188 +167,206 @@ public sealed class TaskWindow : Window
         };
         Grid.SetRow(scroll, 1);
         _root.Children.Add(scroll);
-        Content = _root;
+
         BuildPrepPanel();
         BuildProgressPanel();
         BuildResultPanel();
+        var footerContent = new Grid();
+        foreach (var buttons in new[] { _prepButtons, _progressButtons, _resultButtons })
+        {
+            buttons.Orientation = Orientation.Horizontal;
+            buttons.HorizontalAlignment = HorizontalAlignment.Right;
+            buttons.Spacing = 8;
+            footerContent.Children.Add(buttons);
+        }
+        var footer = new Border
+        {
+            Background = _palette.Card,
+            BorderBrush = _palette.Border,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(24, 16, 24, 16),
+            Child = footerContent,
+        };
+        Grid.SetRow(footer, 2);
+        _root.Children.Add(footer);
         _progressPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Collapsed;
+        _progressButtons.Visibility = Visibility.Collapsed;
+        _resultButtons.Visibility = Visibility.Collapsed;
+        Content = _root;
     }
 
     private UIElement BuildHeader()
     {
-        var grid = new Grid { Margin = new Thickness(28, 24, 28, 20), ColumnSpacing = 16 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var symbol = new Border
-        {
-            Width = 48, Height = 48, CornerRadius = new CornerRadius(12),
-            Background = _palette.GreenBackground,
-            Child = new FontIcon { Glyph = "\uE8B7", FontSize = 26, Foreground = _palette.Accent },
-        };
-        grid.Children.Add(symbol);
-        var titleStack = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-        _headerTitle.FontSize = 28;
+        var header = new StackPanel { Margin = new Thickness(24, 20, 24, 24), Spacing = 6 };
+        _headerTitle.FontSize = 24;
         _headerTitle.FontWeight = FontWeights.SemiBold;
+        _headerTitle.Foreground = _palette.Text;
         _headerSubtitle.FontSize = 13;
         _headerSubtitle.Foreground = _palette.Secondary;
         _headerSubtitle.TextTrimming = TextTrimming.CharacterEllipsis;
-        titleStack.Children.Add(_headerTitle);
-        titleStack.Children.Add(_headerSubtitle);
-        Grid.SetColumn(titleStack, 1);
-        grid.Children.Add(titleStack);
-        _headerPill.Background = _palette.GreenBackground;
-        _headerPill.CornerRadius = new CornerRadius(12);
-        _headerPill.Padding = new Thickness(12, 5, 12, 5);
-        _headerPill.VerticalAlignment = VerticalAlignment.Center;
-        _headerPillText.FontWeight = FontWeights.SemiBold;
-        _headerPillText.FontSize = 12;
-        _headerPillText.Foreground = _palette.Green;
-        _headerPill.Child = _headerPillText;
-        Grid.SetColumn(_headerPill, 2);
-        grid.Children.Add(_headerPill);
-        return grid;
+        ToolTipService.SetToolTip(_headerSubtitle, _sourcePath);
+        header.Children.Add(_headerTitle);
+        header.Children.Add(_headerSubtitle);
+        // State is expressed in the heading; no second heading or decorative badge.
+        _headerPill.Visibility = Visibility.Collapsed;
+        return header;
     }
 
     private void BuildPrepPanel()
     {
-        _prepPanel.Margin = new Thickness(0, 4, 0, 0);
-        _prepTitle.FontSize = 19;
-        _prepTitle.FontWeight = FontWeights.SemiBold;
-        _prepTitle.Foreground = _palette.Text;
-        _prepPanel.Children.Add(_prepTitle);
-        _prepFile.FontSize = 12.5;
-        _prepFile.Foreground = _palette.Secondary;
-        _prepFile.Margin = new Thickness(0, 3, 0, 15);
-        _prepFile.TextTrimming = TextTrimming.CharacterEllipsis;
-        _prepPanel.Children.Add(_prepFile);
+        _prepPanel.Spacing = 12;
+        _destinationBox.TextChanged += (_, _) =>
+        {
+            _destinationSummary.Text = _destinationBox.Text;
+            ToolTipService.SetToolTip(_destinationSummary, _destinationBox.Text);
+        };
+        _destinationSummary.FontSize = 12;
+        _destinationSummary.Foreground = _palette.Secondary;
+        _destinationSummary.TextTrimming = TextTrimming.CharacterEllipsis;
+        var pathText = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        pathText.Children.Add(MakeText("保存位置", 14, true, _palette.Text));
+        pathText.Children.Add(_destinationSummary);
+        var destinationRow = SettingsRow("\uE8B7", pathText, _browseButton);
+        _browseButton.Content = "浏览";
+        _browseButton.MinWidth = 72;
+        _browseButton.Click += async (_, _) => await BrowseDestinationAsync();
+        _prepPanel.Children.Add(MakeCard(destinationRow));
 
-        var card = new StackPanel();
-        _destinationBox.MinHeight = 36;
-        _destinationBox.Padding = new Thickness(9, 5, 9, 5);
-        _destinationBox.TextWrapping = TextWrapping.NoWrap;
-
-        _qualityBox.MinHeight = 36;
-        _qualityBox.MinWidth = 220;
+        _qualityBox.MinHeight = 32;
+        _qualityBox.MinWidth = 140;
+        _qualityBox.HorizontalAlignment = HorizontalAlignment.Right;
         _qualityBox.ItemsSource = InflationQualities.All.Select(InflationQualities.Name).ToArray();
         _qualityBox.SelectedIndex = Math.Max(0, InflationQualities.All.ToList()
             .IndexOf(InflationQualities.Matching(LoadSavedQuality())));
-        _qualityRow.Children.Add(MakeLabeledControl("膨胀质量", _qualityBox));
-        _qualityRow.Margin = new Thickness(0, 0, 0, 12);
+        var qualityLabel = MakeText("膨胀质量", 14, true, _palette.Text);
+        qualityLabel.VerticalAlignment = VerticalAlignment.Center;
+        _qualityRow.Children.Add(MakeCard(SettingsRow("\uE9E9", qualityLabel, _qualityBox)));
+        _prepPanel.Children.Add(_qualityRow);
 
-        var destinationGrid = new Grid();
-        destinationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
-        destinationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        destinationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var destinationLabel = MakeText("保存位置", 13, true, _palette.Text);
-        destinationLabel.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(destinationLabel, 0);
-        destinationGrid.Children.Add(destinationLabel);
-        Grid.SetColumn(_destinationBox, 1);
-        destinationGrid.Children.Add(_destinationBox);
-        _browseButton.Margin = new Thickness(8, 0, 0, 0);
-        _browseButton.Click += async (_, _) => await BrowseDestinationAsync();
-        Grid.SetColumn(_browseButton, 2);
-        destinationGrid.Children.Add(_browseButton);
-        destinationGrid.Margin = new Thickness(0, 0, 0, 12);
-
-        card.Children.Add(destinationGrid);
-        card.Children.Add(_qualityRow);
-        _prepPanel.Children.Add(MakeCard(card));
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
+        var cancelButton = MakeButton("取消", primary: false);
+        cancelButton.Click += (_, _) => Close();
         var startButton = MakeButton("开始", primary: true);
         startButton.Click += async (_, _) => await StartFromPrepAsync();
-        var cancelButton = MakeButton("关闭", primary: false);
-        cancelButton.Margin = new Thickness(8, 0, 0, 0);
-        cancelButton.Click += (_, _) => Close();
-        buttons.Children.Add(startButton);
-        buttons.Children.Add(cancelButton);
-        _prepPanel.Children.Add(buttons);
+        _prepButtons.Children.Add(cancelButton);
+        _prepButtons.Children.Add(startButton);
+    }
+
+    private Grid SettingsRow(string glyph, UIElement label, UIElement control)
+    {
+        var grid = new Grid { MinHeight = 48, ColumnSpacing = 16 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = new FontIcon { Glyph = glyph, FontSize = 20, Foreground = _palette.Secondary, VerticalAlignment = VerticalAlignment.Center };
+        grid.Children.Add(icon);
+        Grid.SetColumn(label, 1);
+        grid.Children.Add(label);
+        Grid.SetColumn(control, 2);
+        if (control is FrameworkElement element) element.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(control);
+        return grid;
     }
 
     private void BuildProgressPanel()
     {
-        _progressPanel.Margin = new Thickness(0, 4, 0, 0);
-        var top = new Grid();
+        _progressPanel.Spacing = 12;
+        var progressContents = new StackPanel();
+        var top = new Grid { ColumnSpacing = 16 };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _progressMessage.Foreground = _palette.Text;
-        _progressMessage.FontSize = 13.5;
-        _progressMessage.FontWeight = FontWeights.SemiBold;
+        _progressMessage.Foreground = _palette.Secondary;
+        _progressMessage.FontSize = 13;
+        _progressMessage.VerticalAlignment = VerticalAlignment.Center;
         _progressMessage.TextTrimming = TextTrimming.CharacterEllipsis;
         top.Children.Add(_progressMessage);
-        _percentText.FontSize = 30;
+        _percentText.FontSize = 32;
         _percentText.FontWeight = FontWeights.SemiBold;
-        _percentText.Foreground = _palette.Accent;
-        _percentText.Margin = new Thickness(12, 0, 0, 0);
+        _percentText.Foreground = _palette.Text;
         Grid.SetColumn(_percentText, 1);
         top.Children.Add(_percentText);
-        _progressPanel.Children.Add(top);
-
-        _progressBar.Height = 7;
+        progressContents.Children.Add(top);
+        _progressBar.Height = 4;
         _progressBar.Minimum = 0;
         _progressBar.Maximum = 100;
-        _progressBar.Margin = new Thickness(0, 10, 0, 8);
-        _progressBar.Foreground = _palette.Accent;
-        _progressBar.Background = _palette.Subtle;
-        _progressBar.BorderThickness = new Thickness(0);
-        _progressPanel.Children.Add(_progressBar);
+        _progressBar.Margin = new Thickness(0, 12, 0, 12);
+        progressContents.Children.Add(_progressBar);
         _progressMeta.Foreground = _palette.Secondary;
         _progressMeta.FontSize = 12;
-        _progressMeta.Margin = new Thickness(0, 0, 0, 14);
-        _progressPanel.Children.Add(_progressMeta);
+        _progressMeta.TextWrapping = TextWrapping.Wrap;
+        progressContents.Children.Add(_progressMeta);
+        _progressPanel.Children.Add(MakeCard(progressContents));
 
-        var details = new StackPanel();
-        details.Children.Add(MakeDetailRow("当前压缩率", _ratioValue));
-        details.Children.Add(MakeSeparator());
-        details.Children.Add(MakeDetailRow("剩余时间", _etaValue));
-        details.Children.Add(MakeSeparator());
-        details.Children.Add(MakeDetailRow("已用时间", _elapsedValue));
-        details.Children.Add(MakeSeparator());
-        details.Children.Add(MakeDetailRow("处理速度", _speedValue));
-        _progressPanel.Children.Add(MakeCard(details));
-
-        _pauseBanner.Background = _palette.WarningBackground;
-        _pauseBanner.CornerRadius = new CornerRadius(7);
-        _pauseBanner.Padding = new Thickness(12, 9, 12, 9);
-        _pauseBanner.Margin = new Thickness(0, 12, 0, 0);
+        var metrics = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var cells = new[]
+        {
+            MetricCard("压缩率", _ratioValue), MetricCard("剩余时间", _etaValue),
+            MetricCard("处理速度", _speedValue), MetricCard("已用时间", _elapsedValue),
+        };
+        for (var i = 0; i < cells.Length; i++)
+        {
+            Grid.SetColumn(cells[i], i % 2);
+            Grid.SetRow(cells[i], i / 2);
+            metrics.Children.Add(cells[i]);
+        }
+        _progressPanel.Children.Add(metrics);
         _pauseBanner.Visibility = Visibility.Collapsed;
-        _pauseBannerText.Text = "已暂停。进度、速度和剩余时间已冻结；点“继续”接着跑。";
-        _pauseBannerText.Foreground = _palette.Text;
-        _pauseBannerText.FontSize = 12.5;
-        _pauseBanner.Child = _pauseBannerText;
+        _pauseBanner.Child = new InfoBar
+        {
+            IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
+            Message = "任务已暂停。选择“继续”恢复。",
+        };
         _progressPanel.Children.Add(_pauseBanner);
-
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 20, 0, 0) };
         _pauseButton.Click += (_, _) => TogglePause();
         _cancelButton.Click += (_, _) => CancelCurrent();
-        controls.Children.Add(_pauseButton);
-        controls.Children.Add(_cancelButton);
-        _progressPanel.Children.Add(controls);
+        _progressButtons.Children.Add(_cancelButton);
+        _progressButtons.Children.Add(_pauseButton);
+    }
+
+    private Border MetricCard(string label, TextBlock value)
+    {
+        var contents = new StackPanel { Spacing = 6 };
+        contents.Children.Add(MakeText(label, 12, false, _palette.Secondary));
+        value.Text = "—";
+        value.FontSize = 22;
+        value.FontWeight = FontWeights.SemiBold;
+        value.Foreground = _palette.Text;
+        value.TextTrimming = TextTrimming.CharacterEllipsis;
+        contents.Children.Add(value);
+        return MakeCard(contents);
     }
 
     private void BuildResultPanel()
     {
-        _resultPanel.Margin = new Thickness(0, 4, 0, 0);
-        _resultHeadline.FontSize = 20;
-        _resultHeadline.FontWeight = FontWeights.SemiBold;
-        _resultHeadline.Foreground = _palette.Text;
-        _resultPanel.Children.Add(_resultHeadline);
-        _resultPath.Foreground = _palette.Secondary;
-        _resultPath.FontSize = 12.5;
-        _resultPath.Margin = new Thickness(0, 3, 0, 14);
+        _resultPanel.Spacing = 12;
+        var location = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        location.Children.Add(MakeText("保存位置", 12, false, _palette.Secondary));
+        _resultPath.FontSize = 13;
+        _resultPath.Foreground = _palette.Text;
+        _resultPath.TextWrapping = TextWrapping.Wrap;
+        _resultPath.MaxLines = 2;
         _resultPath.TextTrimming = TextTrimming.CharacterEllipsis;
-        _resultPanel.Children.Add(_resultPath);
-
-        var details = new StackPanel();
-        details.Children.Add(_resultRows);
-        _resultPanel.Children.Add(MakeCard(details));
-
-        _resultButtons.Orientation = Orientation.Horizontal;
-        _resultButtons.Margin = new Thickness(0, 16, 0, 0);
-        _resultPanel.Children.Add(_resultButtons);
+        location.Children.Add(_resultPath);
+        var locationGrid = new Grid { ColumnSpacing = 16 };
+        locationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+        locationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        locationGrid.Children.Add(new FontIcon { Glyph = "\uE8B7", FontSize = 20, Foreground = _palette.Secondary });
+        Grid.SetColumn(location, 1);
+        locationGrid.Children.Add(location);
+        StyleCard(_resultPathCard, locationGrid);
+        _resultPanel.Children.Add(_resultPathCard);
+        StyleCard(_resultDetailsCard, _resultRows);
+        _resultPanel.Children.Add(_resultDetailsCard);
+        _cancelInfo.IsOpen = true;
+        _cancelInfo.IsClosable = false;
+        _cancelInfo.Severity = InfoBarSeverity.Informational;
+        _cancelInfo.Message = "未完成的临时文件已清理。";
+        _cancelInfo.Visibility = Visibility.Collapsed;
+        _resultPanel.Children.Add(_cancelInfo);
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -350,6 +389,7 @@ public sealed class TaskWindow : Window
     private void ConfigureForAction()
     {
         _isInflating = _action?.StartsWith("inflate", StringComparison.Ordinal) == true;
+        ResizeForStage(_isInflating ? 420 : 340);
         _prepTitle.Text = _isInflating ? "准备膨胀" : "准备解膨";
         _prepFile.Text = _sourcePath ?? "";
         _destinationBox.Text = Path.GetDirectoryName(_sourcePath!) ?? "";
@@ -365,6 +405,9 @@ public sealed class TaskWindow : Window
         _prepPanel.Visibility = Visibility.Visible;
         _progressPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Collapsed;
+        _prepButtons.Visibility = Visibility.Visible;
+        _progressButtons.Visibility = Visibility.Collapsed;
+        _resultButtons.Visibility = Visibility.Collapsed;
     }
 
     private async Task StartFromPrepAsync()
@@ -393,6 +436,7 @@ public sealed class TaskWindow : Window
         _running = true;
         _control = new OperationControl();
         ShowProgressUi();
+        if (_selfTestMode) await CaptureUiAsync("progress");
         IProgress<OperationProgress> progress = new Progress<OperationProgress>(UpdateProgress);
         try
         {
@@ -433,9 +477,9 @@ public sealed class TaskWindow : Window
             else
             {
                 await ShowMessageAsync("操作没有完成", error.Message);
-                _progressPanel.Visibility = Visibility.Collapsed;
-                _resultPanel.Visibility = Visibility.Collapsed;
-                _prepPanel.Visibility = Visibility.Visible;
+                var selectedDestination = _destinationBox.Text;
+                ConfigureForAction();
+                _destinationBox.Text = selectedDestination;
             }
             return false;
         }
@@ -450,20 +494,28 @@ public sealed class TaskWindow : Window
 
     private void ShowProgressUi()
     {
+        ResizeForStage(560);
         _prepPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Collapsed;
         _progressPanel.Visibility = Visibility.Visible;
+        _prepButtons.Visibility = Visibility.Collapsed;
+        _progressButtons.Visibility = Visibility.Visible;
+        _resultButtons.Visibility = Visibility.Collapsed;
         _pauseBanner.Visibility = Visibility.Collapsed;
         _progressBar.Value = 0;
         _percentText.Text = "0%";
         _progressMessage.Text = _isInflating ? "正在准备膨胀…" : "正在准备解膨…";
-        _progressMeta.Text = "";
+        _progressMeta.Text = "正在准备文件…";
+        _ratioValue.Text = "—";
+        _etaValue.Text = "计算中";
+        _elapsedValue.Text = "00:00";
+        _speedValue.Text = "—";
         _pauseButton.Content = "暂停";
         _pauseButton.IsEnabled = true;
         _cancelButton.Content = "取消";
         _cancelButton.IsEnabled = true;
-        Title = _isInflating ? "正在膨胀" : "正在解膨";
-        _headerTitle.Text = Title;
+        Title = "不压缩包";
+        _headerTitle.Text = _isInflating ? "正在膨胀" : "正在解膨";
         _headerSubtitle.Text = Path.GetFileName(_sourcePath) ?? "";
         _headerPillText.Text = "正在进行";
         _headerPill.Background = _palette.GreenBackground;
@@ -493,6 +545,7 @@ public sealed class TaskWindow : Window
             _pauseButton.Content = "暂停";
             _pauseBanner.Visibility = Visibility.Collapsed;
             _headerPillText.Text = "正在进行";
+            _headerTitle.Text = _isInflating ? "正在膨胀" : "正在解膨";
         }
         else
         {
@@ -500,6 +553,7 @@ public sealed class TaskWindow : Window
             _pauseButton.Content = "继续";
             _pauseBanner.Visibility = Visibility.Visible;
             _headerPillText.Text = "已暂停";
+            _headerTitle.Text = "已暂停";
         }
     }
 
@@ -510,6 +564,7 @@ public sealed class TaskWindow : Window
         _pauseButton.IsEnabled = false;
         _cancelButton.Content = "正在取消…";
         _headerPillText.Text = "正在取消";
+        _headerTitle.Text = "正在取消";
     }
 
     private void ShowInflationResult(InflationResult result)
@@ -525,17 +580,15 @@ public sealed class TaskWindow : Window
             : 0), _palette.Text);
         AddResultRow("用时", TimeText.Elapsed(result.Elapsed), _palette.Text);
 
-        var reveal = MakeButton("在资源管理器中显示", primary: true);
+        var reveal = MakeButton("显示文件", primary: true);
         reveal.Click += (_, _) => RevealInExplorer(result.OutputPath);
-        _resultButtons.Children.Add(reveal);
-        var extract = MakeButton("解膨这个包…", primary: false);
-        extract.Margin = new Thickness(8, 0, 0, 0);
+        var extract = MakeButton("解膨…", primary: false);
         extract.Click += async (_, _) => await ExtractLatestAsync();
-        _resultButtons.Children.Add(extract);
         var close = MakeButton("关闭", primary: false);
-        close.Margin = new Thickness(8, 0, 0, 0);
         close.Click += (_, _) => Close();
         _resultButtons.Children.Add(close);
+        _resultButtons.Children.Add(extract);
+        _resultButtons.Children.Add(reveal);
     }
 
     private void ShowExtractionResult(ExtractionResult result)
@@ -553,21 +606,21 @@ public sealed class TaskWindow : Window
             ByteFormat.Ratio(result.RatioPercent), _palette.Accent);
         AddResultRow("用时", TimeText.Elapsed(result.Elapsed), _palette.Text);
 
-        var reveal = MakeButton("在资源管理器中显示", primary: true);
+        var reveal = MakeButton("显示文件", primary: true);
         reveal.Click += (_, _) => RevealInExplorer(result.OutputPaths.FirstOrDefault() ?? _destination!);
-        _resultButtons.Children.Add(reveal);
         var close = MakeButton("关闭", primary: false);
-        close.Margin = new Thickness(8, 0, 0, 0);
         close.Click += (_, _) => Close();
         _resultButtons.Children.Add(close);
+        _resultButtons.Children.Add(reveal);
     }
 
     private void ShowResultShell(string title, string path)
     {
+        ResizeForStage(520);
         _prepPanel.Visibility = Visibility.Collapsed;
         _progressPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Visible;
-        Title = title;
+        Title = "不压缩包";
         _headerTitle.Text = title;
         _headerSubtitle.Text = Path.GetFileName(path);
         _headerPillText.Text = "已完成";
@@ -575,14 +628,22 @@ public sealed class TaskWindow : Window
         _headerPillText.Foreground = _palette.Green;
         _resultHeadline.Text = title;
         _resultPath.Text = path;
+        ToolTipService.SetToolTip(_resultPath, path);
+        _resultPathCard.Visibility = Visibility.Visible;
+        _resultDetailsCard.Visibility = Visibility.Visible;
+        _cancelInfo.Visibility = Visibility.Collapsed;
+        _prepButtons.Visibility = Visibility.Collapsed;
+        _progressButtons.Visibility = Visibility.Collapsed;
+        _resultButtons.Visibility = Visibility.Visible;
     }
 
     private void ShowCancelled()
     {
+        ResizeForStage(340);
         _prepPanel.Visibility = Visibility.Collapsed;
         _progressPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Visible;
-        Title = "已取消";
+        Title = "不压缩包";
         _headerTitle.Text = "已取消";
         _headerSubtitle.Text = Path.GetFileName(_sourcePath) ?? "";
         _headerPillText.Text = "已清理";
@@ -592,6 +653,12 @@ public sealed class TaskWindow : Window
         _resultPath.Text = "原文件没有被改动。";
         _resultRows.Children.Clear();
         _resultButtons.Children.Clear();
+        _resultPathCard.Visibility = Visibility.Collapsed;
+        _resultDetailsCard.Visibility = Visibility.Collapsed;
+        _cancelInfo.Visibility = Visibility.Visible;
+        _prepButtons.Visibility = Visibility.Collapsed;
+        _progressButtons.Visibility = Visibility.Collapsed;
+        _resultButtons.Visibility = Visibility.Visible;
         var close = MakeButton("关闭", primary: true);
         close.Click += (_, _) => Close();
         _resultButtons.Children.Add(close);
@@ -786,37 +853,37 @@ public sealed class TaskWindow : Window
         }
     }
 
-    private StackPanel MakeLabeledControl(string label, UIElement control)
+    private Border MakeCard(UIElement child)
     {
-        var panel = new StackPanel();
-        var text = MakeText(label, 13, true, _palette.Text);
-        text.Margin = new Thickness(0, 0, 0, 5);
-        panel.Children.Add(text);
-        panel.Children.Add(control);
-        return panel;
+        var card = new Border();
+        StyleCard(card, child);
+        return card;
     }
 
-    private Border MakeCard(UIElement child) => new()
+    private void StyleCard(Border card, UIElement child)
     {
-        Background = _palette.Card,
-        BorderBrush = _palette.Border,
-        BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(8),
-        Padding = new Thickness(16),
-        Child = child,
-    };
+        card.Background = _palette.Card;
+        card.BorderBrush = _palette.Border;
+        card.BorderThickness = new Thickness(1);
+        card.CornerRadius = new CornerRadius(12);
+        card.Padding = new Thickness(16);
+        card.Child = child;
+    }
 
     private Grid MakeDetailRow(string label, TextBlock value)
     {
-        var grid = new Grid { Margin = new Thickness(0, 8, 0, 8) };
+        var grid = new Grid { MinHeight = 34, ColumnSpacing = 16 };
+        grid.VerticalAlignment = VerticalAlignment.Center;
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var left = MakeText(label, 13, false, _palette.Text);
+        var left = MakeText(label, 13, false, _palette.Secondary);
+        left.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(left);
         value.FontSize = 13;
         value.FontWeight = FontWeights.SemiBold;
         value.Foreground ??= _palette.Text;
         value.HorizontalAlignment = HorizontalAlignment.Right;
+        value.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(value, 1);
         grid.Children.Add(value);
         return grid;
@@ -828,8 +895,8 @@ public sealed class TaskWindow : Window
         valueText.HorizontalAlignment = HorizontalAlignment.Right;
         valueText.TextAlignment = TextAlignment.Right;
         valueText.Margin = new Thickness(18, 0, 0, 0);
+        if (_resultRows.Children.Count > 0) _resultRows.Children.Add(MakeSeparator());
         _resultRows.Children.Add(MakeDetailRow(label, valueText));
-        _resultRows.Children.Add(MakeSeparator());
     }
 
     private Border MakeSeparator() => new()
@@ -854,9 +921,9 @@ public sealed class TaskWindow : Window
         var button = new Button
         {
             Content = text,
-            MinWidth = 96,
-            MinHeight = 36,
-            Padding = new Thickness(16, 6, 16, 6),
+            MinWidth = 88,
+            MinHeight = 32,
+            Padding = new Thickness(16, 4, 16, 4),
         };
         if (primary && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var style))
             button.Style = (Style)style;

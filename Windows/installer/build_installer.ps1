@@ -32,6 +32,20 @@ if (-not (Test-Path (Join-Path $publishDir "NoCompress.exe"))) {
     throw "NoCompress.exe was not published."
 }
 
+# Verify the published directory before adding package identity or wrapping it.
+$publishReport = Join-Path $distDir 'published-ui-selftest.json'
+$publishedUi = Start-Process -FilePath (Join-Path $publishDir 'NoCompress.exe') -ArgumentList @('--ui-self-test', ('"{0}"' -f $publishReport)) -PassThru
+if (-not $publishedUi.WaitForExit(60000)) {
+    Stop-Process -Id $publishedUi.Id -Force
+    throw 'Published WinUI app timed out'
+}
+if (-not (Test-Path $publishReport)) { throw 'Published WinUI app did not write its self-test report' }
+$publishJson = Get-Content $publishReport -Raw | ConvertFrom-Json
+if (-not $publishJson.ok -or -not $publishJson.roundTripVerified -or $publishedUi.ExitCode -ne 0) {
+    throw "Published WinUI self-test failed: $($publishJson.error)"
+}
+Write-Host 'Published WinUI app and ZIP round trip verified.'
+
 $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $toolRoot = Join-Path $temporary "NoCompress-Inno-7.1.0"
 $iscc = Join-Path $toolRoot "ISCC.exe"
