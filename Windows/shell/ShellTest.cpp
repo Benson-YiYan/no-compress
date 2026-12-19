@@ -1,6 +1,10 @@
 #include <windows.h>
 #include <shobjidl.h>
 #include <shlobj.h>
+#include <shlwapi.h>
+#include <atomic>
+#include <algorithm>
+#include <cstdint>
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -10,6 +14,89 @@
 
 void Check(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+// A filesystem directory selection preserving a trailing backslash. Explorer
+// usually normalizes that away, but the command line must also handle this form.
+class DirectorySelection final : public IShellItem, public IShellItemArray {
+    std::atomic<ULONG> refs_{1};
+    const std::wstring path_;
+public:
+    explicit DirectorySelection(std::wstring path) : path_(std::move(path)) {}
+    IFACEMETHODIMP QueryInterface(REFIID iid, void** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (iid == IID_IUnknown || iid == __uuidof(IShellItem)) *out = static_cast<IShellItem*>(this);
+        else if (iid == __uuidof(IShellItemArray)) *out = static_cast<IShellItemArray*>(this);
+        else return E_NOINTERFACE;
+        AddRef(); return S_OK;
+    }
+    IFACEMETHODIMP_(ULONG) AddRef() override { return ++refs_; }
+    IFACEMETHODIMP_(ULONG) Release() override { const auto n = --refs_; if (!n) delete this; return n; }
+    IFACEMETHODIMP BindToHandler(IBindCtx*, REFGUID, REFIID, void**) override { return E_NOTIMPL; }
+    IFACEMETHODIMP GetParent(IShellItem**) override { return E_NOTIMPL; }
+    IFACEMETHODIMP GetDisplayName(SIGDN type, LPWSTR* out) override {
+        return type == SIGDN_FILESYSPATH ? SHStrDupW(path_.c_str(), out) : E_NOTIMPL;
+    }
+    IFACEMETHODIMP GetAttributes(SFGAOF mask, SFGAOF* out) override {
+        if (!out) return E_POINTER;
+        *out = mask & (SFGAO_FILESYSTEM | SFGAO_FOLDER); return S_OK;
+    }
+    IFACEMETHODIMP Compare(IShellItem*, SICHINTF, int*) override { return E_NOTIMPL; }
+    IFACEMETHODIMP GetPropertyStore(GETPROPERTYSTOREFLAGS, REFIID, void**) override { return E_NOTIMPL; }
+    IFACEMETHODIMP GetPropertyDescriptionList(REFPROPERTYKEY, REFIID, void**) override { return E_NOTIMPL; }
+    IFACEMETHODIMP GetAttributes(SIATTRIBFLAGS, SFGAOF mask, SFGAOF* out) override { return GetAttributes(mask, out); }
+    IFACEMETHODIMP GetCount(DWORD* out) override {
+        if (!out) return E_POINTER;
+        *out = 1; return S_OK;
+    }
+    IFACEMETHODIMP GetItemAt(DWORD index, IShellItem** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (index) return E_INVALIDARG;
+        *out = static_cast<IShellItem*>(this); AddRef(); return S_OK;
+    }
+    IFACEMETHODIMP EnumItems(IEnumShellItems**) override { return E_NOTIMPL; }
+};
+
+void TestInvoke(IExplorerCommand* command, IShellItemArray* items, const std::filesystem::path& reports,
+                const std::wstring& action, const std::vector<std::wstring>& expectedPaths) {
+    std::filesystem::create_directories(reports);
+    Check(SetEnvironmentVariableW(L"NOCOMPRESS_SHELL_TEST_REPORT_DIR", reports.c_str()) != FALSE, "fixture environment");
+    Check(SUCCEEDED(command->Invoke(items, nullptr)), "Invoke success");
+    std::vector<std::filesystem::path> files;
+    const ULONGLONG deadline = GetTickCount64() + 10000;
+    do {
+        files.clear();
+        for (const auto& entry : std::filesystem::directory_iterator(reports)) {
+            if (entry.path().extension() == L".args") files.push_back(entry.path());
+        }
+        if (files.size() >= expectedPaths.size()) break;
+        Sleep(25);
+    } while (GetTickCount64() < deadline);
+    Check(files.size() == expectedPaths.size(), "fixture process count");
+    auto remaining = expectedPaths;
+    for (const auto& file : files) {
+        std::ifstream in(file, std::ios::binary);
+        std::uint32_t count{};
+        in.read(reinterpret_cast<char*>(&count), sizeof(count));
+        Check(in.good() && count == 3, "fixture argc");
+        std::vector<std::wstring> args;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            std::uint32_t length{};
+            in.read(reinterpret_cast<char*>(&length), sizeof(length));
+            Check(in.good() && length < 32768, "fixture argument length");
+            std::wstring arg(length, L'\0');
+            in.read(reinterpret_cast<char*>(arg.data()), length * sizeof(wchar_t));
+            Check(in.good(), "fixture argument bytes");
+            args.push_back(std::move(arg));
+        }
+        Check(args[0] == L"--action" && args[1] == action, "fixture action");
+        const auto match = std::find(remaining.begin(), remaining.end(), args[2]);
+        Check(match != remaining.end(), "fixture exact Unicode path");
+        remaining.erase(match);
+    }
+    Check(remaining.empty(), "every selection invoked once");
 }
 
 IShellItemArray* Items(const std::vector<std::filesystem::path>& paths) {
@@ -54,6 +141,8 @@ int wmain(int argc, wchar_t** argv) {
         const auto text = temp / L"有 空格.txt";
         const auto zip = temp / L"有 空格.ZIP";
         const auto zip2 = temp / L"second.zip";
+        const auto trailingDirectory = temp / L"中文 空格目录";
+        std::filesystem::create_directories(trailingDirectory);
         std::ofstream(text) << "test";
         const unsigned char emptyZip[] = {
             0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0,
@@ -64,6 +153,7 @@ int wmain(int argc, wchar_t** argv) {
             stream.write(reinterpret_cast<const char*>(emptyZip), sizeof(emptyZip));
         }
         const wchar_t* titles[] = {L"膨胀到……", L"膨胀到当前文件夹", L"解膨到……", L"解膨到当前文件夹"};
+        const wchar_t* actions[] = {L"inflate-to", L"inflate-here", L"extract-to", L"extract-here"};
         for (unsigned i = 0; i < 4; ++i) {
             CLSID clsid{0x68bc6d10, 0x4507, 0x4c44, {0x9c, 0x30, 0x88, 0x48, 0x23, 0xab, 0xc1, static_cast<BYTE>(1 + i)}};
             IExplorerCommand* command{};
@@ -104,6 +194,21 @@ int wmain(int argc, wchar_t** argv) {
             auto invalidItems = Items({text});
             if (i >= 2) Check(command->Invoke(invalidItems, nullptr) == E_INVALIDARG, "non ZIP extract rejected");
             invalidItems->Release();
+            if (!registered) {
+                auto single = Items({zip});
+                TestInvoke(command, single, temp / (L"invoke-single-" + std::to_wstring(i)), actions[i], {zip.wstring()});
+                single->Release();
+                auto multiple = Items({zip, zip2});
+                TestInvoke(command, multiple, temp / (L"invoke-multiple-" + std::to_wstring(i)), actions[i],
+                    {zip.wstring(), zip2.wstring()});
+                multiple->Release();
+                if (i < 2) {
+                    const std::wstring path = trailingDirectory.wstring() + L"\\";
+                    auto trailing = new DirectorySelection(path);
+                    TestInvoke(command, trailing, temp / (L"invoke-trailing-" + std::to_wstring(i)), actions[i], {path});
+                    trailing->Release();
+                }
+            }
             command->Release();
             if (!registered) Check(canUnload() == S_OK, "all COM objects released");
         }
@@ -113,12 +218,13 @@ int wmain(int argc, wchar_t** argv) {
             Check(getClass(unknown, IID_PPV_ARGS(&absent)) == CLASS_E_CLASSNOTAVAILABLE && !absent, "unknown class rejected");
         }
         std::cout << "{\"ok\":true,\"commands\":4,\"selectionCasesPerCommand\":5,\"registered\":"
-            << (registered ? "true" : "false") << "}" << std::endl;
+            << (registered ? "true" : "false") << ",\"successfulInvokeCases\":" << (registered ? 0 : 10) << "}" << std::endl;
     } catch (const std::exception& error) {
         std::cerr << "Shell command self-test failed: " << error.what() << std::endl;
         result = 1;
     }
     if (dll) FreeLibrary(dll);
+    SetEnvironmentVariableW(L"NOCOMPRESS_SHELL_TEST_REPORT_DIR", nullptr);
     if (!temp.empty()) { std::error_code ignored; std::filesystem::remove_all(temp, ignored); }
     CoUninitialize();
     return result;
