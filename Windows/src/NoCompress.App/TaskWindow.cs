@@ -695,8 +695,12 @@ public sealed class TaskWindow : Window
     private async Task CaptureUiAsync(string stage)
     {
         if (_selfTestReport is null) return;
+        var originalBackground = _root.Background;
         try
         {
+            // RenderTargetBitmap excludes the native Mica surface. Give the exported
+            // test image an opaque theme background so its text remains readable.
+            _root.Background = _palette.Background;
             await Task.Delay(150);
             var bitmap = new RenderTargetBitmap();
             await bitmap.RenderAsync(_root);
@@ -720,6 +724,10 @@ public sealed class TaskWindow : Window
         catch (Exception error)
         {
             _screenshotErrors.Add($"{stage}: {error}");
+        }
+        finally
+        {
+            _root.Background = originalBackground;
         }
     }
 
