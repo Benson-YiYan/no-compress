@@ -70,6 +70,7 @@ internal sealed class TaskApplication : Application, IXamlMetadataProvider
     {
         try
         {
+            XamlControlsXamlMetaDataProvider.Initialize();
             Resources.MergedDictionaries.Add(new XamlControlsResources());
             _window = _selfTest ? new TaskWindow(null, null, _args[1]) : new TaskWindow(_args[1], _args[2]);
             _window.Closed += (_, _) => { _window = null; Exit(); };
