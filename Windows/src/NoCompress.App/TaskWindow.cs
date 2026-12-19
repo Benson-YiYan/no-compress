@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Text.Json;
 using System.IO.Compression;
@@ -21,6 +22,8 @@ namespace NoCompress.App;
 
 public sealed class TaskWindow : Window
 {
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint window);
     private sealed record UiPalette(
         Brush Background,
         Brush Card,
@@ -94,12 +97,15 @@ public sealed class TaskWindow : Window
 
         Title = "不压缩包";
         SystemBackdrop = new MicaBackdrop();
-        AppWindow.Resize(new SizeInt32(800, 740));
+        var scale = Math.Max(1, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        var width = Math.Min((int)(800 * scale), area?.WorkArea.Width ?? (int)(800 * scale));
+        var height = Math.Min((int)(740 * scale), area?.WorkArea.Height ?? (int)(740 * scale));
+        AppWindow.Resize(new SizeInt32(width, height));
         if (area is not null)
             AppWindow.Move(new PointInt32(
-                area.WorkArea.X + Math.Max(0, (area.WorkArea.Width - 800) / 2),
-                area.WorkArea.Y + Math.Max(0, (area.WorkArea.Height - 740) / 2)));
+                area.WorkArea.X + Math.Max(0, (area.WorkArea.Width - width) / 2),
+                area.WorkArea.Y + Math.Max(0, (area.WorkArea.Height - height) / 2)));
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "NoCompress.ico");
         if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
 
