@@ -252,7 +252,7 @@ public sealed class TaskWindow : Window
         _prepButtons.Children.Add(startButton);
     }
 
-    private Grid SettingsRow(string glyph, UIElement label, UIElement control)
+    private Grid SettingsRow(string glyph, FrameworkElement label, FrameworkElement control)
     {
         var grid = new Grid { MinHeight = 48, ColumnSpacing = 16 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
