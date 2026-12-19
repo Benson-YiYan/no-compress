@@ -135,7 +135,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
 
       - name: 静默安装、验证右键菜单并静默卸载
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           $setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.1.0.exe"
