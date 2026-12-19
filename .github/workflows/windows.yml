@@ -105,6 +105,7 @@ jobs:
           $json = Get-Content $report -Raw | ConvertFrom-Json
           if (-not $json.ok) { throw "WinUI 3 UI self-test failed: $($json.error)" }
           if ($json.framework -ne "WinUI 3" -or -not $json.roundTripVerified) { throw "Expected a real WinUI 3 window and verified round trip" }
+          if ($json.qualityCount -ne 11) { throw "Expected eleven quality choices, got $($json.qualityCount)" }
           if ($json.addedEntryCount -ne 0) { throw "WinUI 3 UI output added entries" }
           $font = Get-Item "Windows/src/NoCompress.App/Assets/Fonts/NoCompressUI.ttf"
           if ($font.Length -lt 50000 -or $font.Length -gt 3000000) { throw "Unexpected subset font size: $($font.Length)" }

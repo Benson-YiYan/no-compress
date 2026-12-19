@@ -55,12 +55,12 @@ powershell -File .\installer\build_installer.ps1
 
 `.github/workflows/windows.yml` 定义两台 GitHub 托管 Windows 机器：
 
-1. `windows-2022` 测试机：构建 Core/CLI/SelfTest，运行 ZIP 兼容、随机范围、暂停取消、注册表菜单和 WinUI 3 窗口自检。
-2. `windows-latest` 构建机：发布 win-x64 自包含单文件应用，使用 Inno Setup 生成 `.exe`，再静默安装、验证六个右键菜单键并静默卸载。
+1. `windows-2022` 测试机：构建 Core/CLI/SelfTest，运行 ZIP 兼容、11 档随机范围、暂停取消、注册表菜单和 WinUI 3 窗口自检。
+2. `windows-latest` 构建机：发布 win-x64 自包含应用，使用 Inno Setup 生成 `.exe`，再静默安装、验证六个右键菜单键并静默卸载。
 
 最终工件名：`NoCompress-Windows-x64-Setup`。
 
-## Windows 11 新版右键菜单（1.1.0）
+## Windows 11 新版右键菜单（1.3.0）
 
 原生 C++ IExplorerCommand DLL + sparse MSIX 应用身份。新版菜单可能由系统归入“不压缩包”分组。文件和文件夹显示两个膨胀选项，ZIP 增加两个解膨选项；传统菜单保持兼容。没有新增常驻 UI 或开机启动项。
 

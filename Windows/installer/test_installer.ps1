@@ -19,6 +19,7 @@ if (-not $ui.WaitForExit(60000)) { Stop-Process -Id $ui.Id -Force; throw 'Instal
 if (-not (Test-Path $uiReport)) { throw 'Installed WinUI app did not create a report' }
 $uiJson = Get-Content $uiReport -Raw | ConvertFrom-Json
 if (-not $uiJson.ok -or $uiJson.framework -ne 'WinUI 3' -or -not $uiJson.roundTripVerified) { throw "Installed WinUI self-test failed: $($uiJson.error)" }
+if ($uiJson.qualityCount -ne 11) { throw "Installed WinUI app should expose eleven quality choices" }
 if ($ui.ExitCode -ne 0) { throw "Installed WinUI process failed: $($ui.ExitCode)" }
 Write-Host 'Installed self-contained WinUI 3 app and round trip verified.'
 
