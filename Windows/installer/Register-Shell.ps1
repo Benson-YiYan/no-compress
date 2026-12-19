@@ -24,7 +24,7 @@ try {
     if (-not $Uninstall) {
         Add-AppxPackage -Path (Join-Path $root 'NoCompress.Shell.msix') -ExternalLocation $root -ForceUpdateFromAnyVersion -ErrorAction Stop
         $package = Get-AppxPackage -Name Benson.NoCompress.Shell
-        if (-not $package -or $package.Version -ne '1.1.0.0') { throw 'Shell package registration missing' }
+        if (-not $package -or $package.Version -ne '1.2.0.0') { throw 'Shell package registration missing' }
     }
     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class ShellRefresh { [DllImport("shell32.dll")] public static extern void SHChangeNotify(uint e, uint f, IntPtr a, IntPtr b); }'
     [ShellRefresh]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)

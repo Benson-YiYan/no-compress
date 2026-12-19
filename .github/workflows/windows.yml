@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   windows-test:
-    name: Windows 测试机 · 核心、CLI、WPF 自检
+    name: Windows 测试机 · 核心、CLI、WinUI 3 自检
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -78,24 +78,25 @@ jobs:
           @{ ok = $true; zip = $zip; extracted = (Join-Path $extractOut "smoke.txt") } |
             ConvertTo-Json | Set-Content Windows/evidence/cli-smoke.json -Encoding utf8
 
-      - name: GitHub 测试机运行 WPF 窗口自检
+      - name: GitHub 测试机运行 WinUI 3 窗口自检
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           dotnet build Windows/src/NoCompress.App/NoCompress.App.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { throw "WPF build failed" }
-          $exe = Resolve-Path "Windows/src/NoCompress.App/bin/Release/net8.0-windows/NoCompress.exe"
+          if ($LASTEXITCODE -ne 0) { throw "WinUI 3 build failed" }
+          $exe = Resolve-Path "Windows/src/NoCompress.App/bin/Release/net8.0-windows10.0.19041.0/win-x64/NoCompress.exe"
           $report = Join-Path (Resolve-Path "Windows/evidence") "ui-selftest.json"
           $process = Start-Process -FilePath $exe -ArgumentList @("--ui-self-test", $report) -PassThru
           if (-not $process.WaitForExit(60000)) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-            throw "WPF UI self-test timed out"
+            throw "WinUI 3 UI self-test timed out"
           }
-          if ($process.ExitCode -ne 0) { throw "WPF UI self-test exit code $($process.ExitCode)" }
-          if (-not (Test-Path $report)) { throw "WPF UI self-test report missing" }
+          if ($process.ExitCode -ne 0) { throw "WinUI 3 UI self-test exit code $($process.ExitCode)" }
+          if (-not (Test-Path $report)) { throw "WinUI 3 UI self-test report missing" }
           $json = Get-Content $report -Raw | ConvertFrom-Json
-          if (-not $json.ok) { throw "WPF UI self-test failed: $($json.error)" }
-          if ($json.addedEntryCount -ne 0) { throw "WPF UI output added entries" }
+          if (-not $json.ok) { throw "WinUI 3 UI self-test failed: $($json.error)" }
+          if ($json.framework -ne "WinUI 3" -or -not $json.roundTripVerified) { throw "Expected a real WinUI 3 window and verified round trip" }
+          if ($json.addedEntryCount -ne 0) { throw "WinUI 3 UI output added entries" }
 
       - name: 原生 ExplorerCommand 测试
         shell: pwsh
@@ -144,5 +145,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NoCompress-Windows-x64-Setup
-          path: Windows/dist/NoCompress-Setup-1.1.0.exe
+          path: Windows/dist/NoCompress-Setup-1.2.0.exe
           if-no-files-found: error

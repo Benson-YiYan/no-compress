@@ -1,6 +1,6 @@
 # 不压缩包 Windows 版
 
-Windows 版是独立的 .NET 8 WPF 应用，通过当前用户的 Explorer 注册表动词唤起，不使用托盘、服务或启动项。
+Windows 版是独立的 .NET 8 WinUI 3 应用，通过当前用户的 Explorer 注册表动词唤起，不使用托盘、服务或启动项。
 
 ## 右键菜单
 
@@ -18,7 +18,7 @@ NoCompress.exe --action <mode> "%1"
 
 ## 界面与任务控制
 
-- WPF 原生 Windows 风格任务窗口，支持系统浅色/深色主题。
+- WinUI 3 原生 Fluent 风格任务窗口，支持系统浅色/深色主题。
 - 质量只显示“最快、较快、中、高、极高、最高”，不显示百分比。
 - 每次膨胀随机抽取实际压缩率：极高为 200% ±5 个百分点，最高为 1000% ±100.00 个百分点。
 - 显示当前压缩率（最多 2 位小数）、剩余时间、已用时间、速度、项目和字节进度。
@@ -34,13 +34,13 @@ dotnet run --project .\src\NoCompress.SelfTest\NoCompress.SelfTest.csproj -c Rel
 powershell -File .\installer\build_installer.ps1
 ```
 
-安装包输出到 `Windows\dist\NoCompress-Setup-1.1.0.exe`。
+安装包输出到 `Windows\dist\NoCompress-Setup-1.2.0.exe`。
 
 ## GitHub Actions
 
 `.github/workflows/windows.yml` 定义两台 GitHub 托管 Windows 机器：
 
-1. `windows-2022` 测试机：构建 Core/CLI/SelfTest，运行 ZIP 兼容、随机范围、暂停取消、注册表菜单和 WPF 窗口自检。
+1. `windows-2022` 测试机：构建 Core/CLI/SelfTest，运行 ZIP 兼容、随机范围、暂停取消、注册表菜单和 WinUI 3 窗口自检。
 2. `windows-latest` 构建机：发布 win-x64 自包含单文件应用，使用 Inno Setup 生成 `.exe`，再静默安装、验证六个右键菜单键并静默卸载。
 
 最终工件名：`NoCompress-Windows-x64-Setup`。
@@ -52,3 +52,9 @@ powershell -File .\installer\build_installer.ps1
 安装器以当前用户注册身份包；仅证书信任操作请求 UAC。身份包使用构建时临时生成的自签名代码签名证书，公钥加入 LocalMachine TrustedPeople，绝不加入 Root，不更改开发者模式。构建结束销毁私钥，安装器 EXE 仍无 Authenticode 签名。卸载先删除当前用户身份包，再在没有其他用户使用时移除本次证书信任。管理员取消或注册失败会明确报错，并将日志写入 `%LOCALAPPDATA%\NoCompress-shell-install.log`。
 
 GitHub 的 Windows Server 测试覆盖原生 COM、可见性、包声明和安装卸载；它不能替代真实 Windows 11 桌面中新菜单的目视验证。
+
+## WinUI 3（1.2.0）
+
+任务窗口使用 Microsoft.UI.Xaml 原生控件、系统主题和 Mica 背景（系统不支持时回退）；不使用 WPF。删除输出命名说明、解膨还原百分比和额外文件计数提示。功能与 ZIP 内容不变。
+
+通过 Windows App SDK WinUI 1.8 稳定组件和 .NET 8 自包含部署，运行时随 EXE 安装包一起安装，无需用户另外安装框架。应用文件以目录部署，安装包依然是一个 EXE。

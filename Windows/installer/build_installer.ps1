@@ -21,9 +21,7 @@ dotnet publish $appProject `
     -c $Configuration `
     -r win-x64 `
     --self-contained true `
-    -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=true `
+    -p:PublishSingleFile=false `
     -p:DebugType=None `
     -p:DebugSymbols=false `
     -o $publishDir
@@ -60,7 +58,7 @@ Write-Host "编译 EXE 安装包…"
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC failed: $LASTEXITCODE"
 }
-$setup = Join-Path $distDir "NoCompress-Setup-1.1.0.exe"
+$setup = Join-Path $distDir "NoCompress-Setup-1.2.0.exe"
 if (-not (Test-Path $setup)) {
     throw "Installer was not produced: $setup"
 }

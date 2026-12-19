@@ -1,4 +1,7 @@
-using System.Windows;
+using System.Text.Json;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace NoCompress.App;
 
@@ -7,20 +10,60 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length == 0) return 0;
-        if (args[0] == "--version") return 0;
-
-        if (args[0] == "--ui-self-test" && args.Length >= 2)
+        if (args.Length == 0 || args[0] == "--version") return 0;
+        var selfTest = args[0] == "--ui-self-test" && args.Length >= 2;
+        if (!selfTest && !(args[0] == "--action" && args.Length >= 3)) return 0;
+        try
         {
-            var application = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            return application.Run(new TaskWindow(null, null, args[1]));
+            WinRT.ComWrappersSupport.InitializeComWrappers();
+            Application.Start(initialization =>
+            {
+                SynchronizationContext.SetSynchronizationContext(
+                    new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+                _ = new TaskApplication(args, selfTest);
+            });
+            return Environment.ExitCode;
         }
-
-        if (args[0] == "--action" && args.Length >= 3)
+        catch (Exception error)
         {
-            var application = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            return application.Run(new TaskWindow(args[1], args[2]));
+            WriteFailure(selfTest ? args[1] : null, error);
+            return 1;
         }
-        return 0;
+    }
+
+    internal static void WriteFailure(string? report, Exception error)
+    {
+        var path = report ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoCompress-ui-error.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, JsonSerializer.Serialize(new { ok = false, framework = "WinUI 3", error = error.ToString() }));
+    }
+}
+
+internal sealed class TaskApplication : Application
+{
+    private TaskWindow? _window;
+    private readonly string[] _args;
+    private readonly bool _selfTest;
+
+    public TaskApplication(string[] args, bool selfTest)
+    {
+        _args = args;
+        _selfTest = selfTest;
+        Resources.MergedDictionaries.Add(new XamlControlsResources());
+        UnhandledException += (_, e) =>
+        {
+            Program.WriteFailure(selfTest ? args[1] : null, e.Exception);
+            Environment.ExitCode = 1;
+            e.Handled = true;
+            Exit();
+        };
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        _window = _selfTest ? new TaskWindow(null, null, _args[1]) : new TaskWindow(_args[1], _args[2]);
+        _window.Closed += (_, _) => { _window = null; Exit(); };
+        _window.Activate();
     }
 }

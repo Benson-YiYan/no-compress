@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = "Stop"
-$setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.1.0.exe"
+$setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.2.0.exe"
 $install = Start-Process -FilePath $setup `
   -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-") `
   -PassThru -Wait
@@ -11,7 +11,16 @@ if ($install.ExitCode -ne 0) {
 $installDir = Join-Path $env:LOCALAPPDATA "Programs\NoCompress"
 $app = Join-Path $installDir "NoCompress.exe"
 if (-not (Test-Path $app)) { throw "Installed NoCompress.exe is missing" }
-if ((Get-Item $app).Length -lt 1MB) { throw "Installed app is unexpectedly small" }
+if (-not (Test-Path (Join-Path $installDir 'Microsoft.UI.Xaml.dll'))) { throw "WinUI 3 runtime missing" }
+if (-not (Test-Path (Join-Path $installDir 'NoCompress.dll'))) { throw "Managed application missing" }
+$uiReport = Join-Path $env:RUNNER_TEMP 'nocompress-installed-ui.json'
+$ui = Start-Process -FilePath $app -ArgumentList @('--ui-self-test', $uiReport) -PassThru
+if (-not $ui.WaitForExit(60000)) { Stop-Process -Id $ui.Id -Force; throw 'Installed WinUI self-test timed out' }
+if (-not (Test-Path $uiReport)) { throw 'Installed WinUI app did not create a report' }
+$uiJson = Get-Content $uiReport -Raw | ConvertFrom-Json
+if (-not $uiJson.ok -or $uiJson.framework -ne 'WinUI 3' -or -not $uiJson.roundTripVerified) { throw "Installed WinUI self-test failed: $($uiJson.error)" }
+if ($ui.ExitCode -ne 0) { throw "Installed WinUI process failed: $($ui.ExitCode)" }
+Write-Host 'Installed self-contained WinUI 3 app and round trip verified.'
 
 $expected = @{
   "*\shell\NoCompressInflateTo" = "膨胀到……"
@@ -38,7 +47,7 @@ Write-Host "Installed EXE and six context-menu verbs verified."
 if ([Environment]::OSVersion.Version.Build -ge 22000) {
   $package = Get-AppxPackage -Name Benson.NoCompress.Shell
   if (-not $package) { throw "Modern shell package missing" }
-  if ($package.Version -ne "1.1.0.0") { throw "Wrong modern shell package version" }
+  if ($package.Version -ne "1.2.0.0") { throw "Wrong modern shell package version" }
   $manifest = Get-AppxPackageManifest -Package $package.PackageFullName
   $verbs = $manifest.SelectNodes("//*[local-name()='FileExplorerContextMenus']//*[local-name()='Verb']")
   if ($verbs.Count -ne 6) { throw "Expected six modern context registrations" }

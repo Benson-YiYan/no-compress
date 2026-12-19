@@ -1,11 +1,19 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
+using System.IO.Compression;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
+using Windows.Storage.Streams;
+using Microsoft.UI.Windowing;
+using Windows.Graphics;
+using Windows.Storage.Pickers;
+using Windows.UI.Text;
 using Microsoft.Win32;
 using NoCompress.Core;
 
@@ -40,6 +48,12 @@ public sealed class TaskWindow : Window
     private InflationResult? _lastInflation;
     private ExtractionResult? _lastExtraction;
     private bool _selfTestReportWritten;
+    private bool _roundTripVerified;
+    private bool _closeAfterOperation;
+    private bool _loaded;
+    private readonly Grid _root = new();
+    private readonly Dictionary<string, string> _screenshots = new();
+    private readonly List<string> _screenshotErrors = new();
 
     private readonly TextBlock _headerTitle = new();
     private readonly TextBlock _headerSubtitle = new();
@@ -79,66 +93,54 @@ public sealed class TaskWindow : Window
         _selfTestMode = selfTestReport is not null;
 
         Title = "不压缩包";
-        Width = 760;
-        Height = 650;
-        MinWidth = 700;
-        MinHeight = 580;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = _palette.Background;
-        Foreground = _palette.Text;
-        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
-        FontSize = 13;
-        try
-        {
-            Icon = new BitmapImage(new Uri("pack://application:,,,/NoCompress;component/Assets/NoCompress.ico"));
-        }
-        catch
-        {
-            // The application icon is optional for the internal self-test host.
-        }
+        SystemBackdrop = new MicaBackdrop();
+        AppWindow.Resize(new SizeInt32(800, 740));
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        if (area is not null)
+            AppWindow.Move(new PointInt32(
+                area.WorkArea.X + Math.Max(0, (area.WorkArea.Width - 800) / 2),
+                area.WorkArea.Y + Math.Max(0, (area.WorkArea.Height - 740) / 2)));
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "NoCompress.ico");
+        if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
 
         _browseButton = MakeButton("浏览…", primary: false);
         _pauseButton = MakeButton("暂停", primary: true);
         _cancelButton = MakeButton("取消", primary: false);
         BuildLayout();
 
-        Loaded += OnLoaded;
-        Closing += (_, _) =>
+        _root.Loaded += OnLoaded;
+        AppWindow.Closing += (_, args) =>
         {
-            if (_running) _control?.Cancel();
+            if (_running)
+            {
+                args.Cancel = true;
+                _closeAfterOperation = true;
+                CancelCurrent();
+            }
         };
+        Closed += (_, _) => _control?.Cancel();
     }
 
     private void BuildLayout()
     {
-        var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        root.Children.Add(BuildHeader());
-        var content = new Grid { Margin = new Thickness(24, 20, 24, 18) };
+        _root.RequestedTheme = ElementTheme.Default;
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _root.Children.Add(BuildHeader());
+        var content = new Grid { Margin = new Thickness(28, 8, 28, 28) };
         content.Children.Add(_prepPanel);
         content.Children.Add(_progressPanel);
         content.Children.Add(_resultPanel);
-        Grid.SetRow(content, 1);
-        root.Children.Add(content);
-
-        var footer = new Border
+        var scroll = new ScrollViewer
         {
-            BorderBrush = _palette.Border,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(24, 10, 24, 10),
-            Child = MakeText(
-                "仅右键唤起 · 无托盘常驻 · 无启动项 · Windows 版",
-                11.5,
-                false,
-                _palette.Secondary),
+            Content = content,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        Grid.SetRow(footer, 2);
-        root.Children.Add(footer);
-        Content = root;
-
+        Grid.SetRow(scroll, 1);
+        _root.Children.Add(scroll);
+        Content = _root;
         BuildPrepPanel();
         BuildProgressPanel();
         BuildResultPanel();
@@ -148,30 +150,33 @@ public sealed class TaskWindow : Window
 
     private UIElement BuildHeader()
     {
-        var grid = new Grid { Margin = new Thickness(24, 18, 24, 16) };
+        var grid = new Grid { Margin = new Thickness(28, 24, 28, 20), ColumnSpacing = 16 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var titleStack = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        _headerTitle.FontSize = 25;
+        var symbol = new Border
+        {
+            Width = 48, Height = 48, CornerRadius = new CornerRadius(12),
+            Background = _palette.GreenBackground,
+            Child = new FontIcon { Glyph = "\uE8B7", FontSize = 26, Foreground = _palette.Accent },
+        };
+        grid.Children.Add(symbol);
+        var titleStack = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        _headerTitle.FontSize = 28;
         _headerTitle.FontWeight = FontWeights.SemiBold;
-        _headerTitle.Foreground = _palette.Text;
-        _headerSubtitle.FontSize = 12.5;
+        _headerSubtitle.FontSize = 13;
         _headerSubtitle.Foreground = _palette.Secondary;
-        _headerSubtitle.Margin = new Thickness(0, 2, 0, 0);
         _headerSubtitle.TextTrimming = TextTrimming.CharacterEllipsis;
         titleStack.Children.Add(_headerTitle);
         titleStack.Children.Add(_headerSubtitle);
         Grid.SetColumn(titleStack, 1);
         grid.Children.Add(titleStack);
-
         _headerPill.Background = _palette.GreenBackground;
-        _headerPill.CornerRadius = new CornerRadius(14);
-        _headerPill.Padding = new Thickness(11, 5, 11, 5);
+        _headerPill.CornerRadius = new CornerRadius(12);
+        _headerPill.Padding = new Thickness(12, 5, 12, 5);
         _headerPill.VerticalAlignment = VerticalAlignment.Center;
         _headerPillText.FontWeight = FontWeights.SemiBold;
-        _headerPillText.FontSize = 11.5;
+        _headerPillText.FontSize = 12;
         _headerPillText.Foreground = _palette.Green;
         _headerPill.Child = _headerPillText;
         Grid.SetColumn(_headerPill, 2);
@@ -193,19 +198,12 @@ public sealed class TaskWindow : Window
         _prepPanel.Children.Add(_prepFile);
 
         var card = new StackPanel();
-        _destinationBox.Height = 32;
+        _destinationBox.MinHeight = 36;
         _destinationBox.Padding = new Thickness(9, 5, 9, 5);
-        _destinationBox.Background = _palette.Subtle;
-        _destinationBox.Foreground = _palette.Text;
-        _destinationBox.BorderBrush = _palette.Border;
-        _destinationBox.VerticalContentAlignment = VerticalAlignment.Center;
         _destinationBox.TextWrapping = TextWrapping.NoWrap;
 
-        _qualityBox.Height = 32;
-        _qualityBox.MinWidth = 190;
-        _qualityBox.Background = _palette.Subtle;
-        _qualityBox.Foreground = _palette.Text;
-        _qualityBox.BorderBrush = _palette.Border;
+        _qualityBox.MinHeight = 36;
+        _qualityBox.MinWidth = 220;
         _qualityBox.ItemsSource = InflationQualities.All.Select(InflationQualities.Name).ToArray();
         _qualityBox.SelectedIndex = Math.Max(0, InflationQualities.All.ToList()
             .IndexOf(InflationQualities.Matching(LoadSavedQuality())));
@@ -223,18 +221,13 @@ public sealed class TaskWindow : Window
         Grid.SetColumn(_destinationBox, 1);
         destinationGrid.Children.Add(_destinationBox);
         _browseButton.Margin = new Thickness(8, 0, 0, 0);
-        _browseButton.Click += (_, _) => BrowseDestination();
+        _browseButton.Click += async (_, _) => await BrowseDestinationAsync();
         Grid.SetColumn(_browseButton, 2);
         destinationGrid.Children.Add(_browseButton);
         destinationGrid.Margin = new Thickness(0, 0, 0, 12);
 
         card.Children.Add(destinationGrid);
         card.Children.Add(_qualityRow);
-        card.Children.Add(MakeText(
-            "输出名只把最后一个扩展名换成 .zip；重名时用 (2)、(3) 避开。",
-            12,
-            false,
-            _palette.Secondary));
         _prepPanel.Children.Add(MakeCard(card));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
@@ -288,11 +281,6 @@ public sealed class TaskWindow : Window
         details.Children.Add(MakeDetailRow("已用时间", _elapsedValue));
         details.Children.Add(MakeSeparator());
         details.Children.Add(MakeDetailRow("处理速度", _speedValue));
-        details.Children.Add(MakeSeparator());
-        var extraValue = MakeValueText();
-        extraValue.Text = "0 项";
-        extraValue.Foreground = _palette.Green;
-        details.Children.Add(MakeDetailRow("额外塞入的文件", extraValue));
         _progressPanel.Children.Add(MakeCard(details));
 
         _pauseBanner.Background = _palette.WarningBackground;
@@ -306,19 +294,11 @@ public sealed class TaskWindow : Window
         _pauseBanner.Child = _pauseBannerText;
         _progressPanel.Children.Add(_pauseBanner);
 
-        var controls = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
-        var buttonStack = new StackPanel { Orientation = Orientation.Horizontal };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 20, 0, 0) };
         _pauseButton.Click += (_, _) => TogglePause();
         _cancelButton.Click += (_, _) => CancelCurrent();
-        _cancelButton.Margin = new Thickness(8, 0, 0, 0);
-        buttonStack.Children.Add(_pauseButton);
-        buttonStack.Children.Add(_cancelButton);
-        controls.Children.Add(buttonStack);
-        var note = MakeText("取消后会清理未完成的临时文件。", 12, false, _palette.Secondary);
-        note.VerticalAlignment = VerticalAlignment.Center;
-        note.HorizontalAlignment = HorizontalAlignment.Right;
-        DockPanel.SetDock(note, Dock.Right);
-        controls.Children.Add(note);
+        controls.Children.Add(_pauseButton);
+        controls.Children.Add(_cancelButton);
         _progressPanel.Children.Add(controls);
     }
 
@@ -346,6 +326,8 @@ public sealed class TaskWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_loaded) return;
+        _loaded = true;
         if (_selfTestReport is not null)
         {
             await RunUiSelfTestAsync();
@@ -384,8 +366,7 @@ public sealed class TaskWindow : Window
         var destination = _destinationBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
         {
-            MessageBox.Show(this, "保存位置不存在，请选择一个真实存在的文件夹。", "不压缩包",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowMessageAsync("保存位置不存在", "请选择一个存在的文件夹。");
             return;
         }
         _destination = Path.GetFullPath(destination);
@@ -429,7 +410,6 @@ public sealed class TaskWindow : Window
                     progress));
                 ShowExtractionResult(_lastExtraction);
             }
-            if (_selfTestMode) FinishSelfTest(true, null);
             return true;
         }
         catch (OperationCanceledException)
@@ -446,7 +426,7 @@ public sealed class TaskWindow : Window
             }
             else
             {
-                MessageBox.Show(this, error.Message, "操作没有完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+                await ShowMessageAsync("操作没有完成", error.Message);
                 _progressPanel.Visibility = Visibility.Collapsed;
                 _resultPanel.Visibility = Visibility.Collapsed;
                 _prepPanel.Visibility = Visibility.Visible;
@@ -456,7 +436,9 @@ public sealed class TaskWindow : Window
         finally
         {
             _running = false;
+            _control?.Dispose();
             _control = null;
+            if (_closeAfterOperation) DispatcherQueue.TryEnqueue(() => Close());
         }
     }
 
@@ -535,8 +517,7 @@ public sealed class TaskWindow : Window
         AddResultRow("已浪费", ByteFormat.Bytes(result.OutputBytes > result.SourceBytes
             ? result.OutputBytes - result.SourceBytes
             : 0), _palette.Text);
-        AddResultRow("ZIP 内项目", $"{result.EntryCount} 项（全部是原物）", _palette.Text);
-        AddResultRow("解膨还原", "100%", _palette.Green);
+        AddResultRow("ZIP 内项目", $"{result.EntryCount} 项", _palette.Text);
         AddResultRow("用时", TimeText.Elapsed(result.Elapsed), _palette.Text);
 
         var reveal = MakeButton("在资源管理器中显示", primary: true);
@@ -565,9 +546,7 @@ public sealed class TaskWindow : Window
         AddResultRow("原样取回", ByteFormat.Bytes(result.ExtractedBytes), _palette.Text);
         AddResultRow(isInflatedArchive ? "原膨胀率" : "原压缩率",
             ByteFormat.Ratio(result.RatioPercent), _palette.Accent);
-        AddResultRow("解膨还原", "100%", _palette.Green);
         AddResultRow("ZIP 内项目", $"{result.EntryCount} 项", _palette.Text);
-        AddResultRow("膨胀区额外解出的文件", "0 项", _palette.Green);
         AddResultRow("用时", TimeText.Elapsed(result.Elapsed), _palette.Text);
 
         var reveal = MakeButton("在资源管理器中显示", primary: true);
@@ -614,47 +593,130 @@ public sealed class TaskWindow : Window
         _resultButtons.Children.Add(close);
     }
 
+    private async Task<string?> PickFolderAsync()
+    {
+        var picker = new FolderPicker
+        {
+            SuggestedStartLocation = PickerLocationId.ComputerFolder,
+            CommitButtonText = "选择文件夹",
+            SettingsIdentifier = "NoCompressDestination",
+        };
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        return folder?.Path;
+    }
+
     private async Task ExtractLatestAsync()
     {
         if (_lastInflation is null) return;
-        var dialog = new OpenFolderDialog
-        {
-            Title = "解膨这个包到哪里？",
-            InitialDirectory = Path.GetDirectoryName(_lastInflation.OutputPath),
-        };
-        if (dialog.ShowDialog(this) != true) return;
+        var destination = await PickFolderAsync();
+        if (destination is null) return;
         _isInflating = false;
         _sourcePath = _lastInflation.OutputPath;
-        _destination = dialog.FolderName;
+        _destination = destination;
         await StartOperationAsync();
     }
 
-    private void BrowseDestination()
+    private async Task BrowseDestinationAsync()
     {
-        var dialog = new OpenFolderDialog
+        var destination = await PickFolderAsync();
+        if (destination is not null) _destinationBox.Text = destination;
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = new ContentDialog
         {
-            Title = _isInflating ? "膨胀到哪里？" : "解膨到哪里？",
-            InitialDirectory = Directory.Exists(_destinationBox.Text) ? _destinationBox.Text : null,
+            Title = title,
+            Content = message,
+            CloseButtonText = "确定",
+            XamlRoot = _root.XamlRoot,
+            RequestedTheme = _root.ActualTheme,
         };
-        if (dialog.ShowDialog(this) == true) _destinationBox.Text = dialog.FolderName;
+        await dialog.ShowAsync();
     }
 
     private async Task RunUiSelfTestAsync()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"NoCompressUiSelfTest-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        var source = Path.Combine(directory, "界面自检.txt");
-        var data = new byte[512 * 1024];
-        new Random(42).NextBytes(data);
-        await File.WriteAllBytesAsync(source, data);
-        _action = "inflate-here";
-        _sourcePath = source;
-        _destination = directory;
-        _isInflating = true;
-        _qualityPercent = 160;
-        _qualityJitter = 5;
-        await Task.Yield();
-        await StartOperationAsync();
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var source = Path.Combine(directory, "界面自检.txt");
+            var data = new byte[512 * 1024];
+            new Random(42).NextBytes(data);
+            await File.WriteAllBytesAsync(source, data);
+            _action = "inflate-here";
+            _sourcePath = source;
+            _destination = directory;
+            _isInflating = true;
+            _qualityPercent = 160;
+            _qualityJitter = 5;
+            ConfigureForAction();
+            await CaptureUiAsync("preparation");
+            if (!await StartOperationAsync() || _lastInflation is null) return;
+            await CaptureUiAsync("complete");
+            var output = _lastInflation.OutputPath;
+            using (var archive = ZipFile.OpenRead(output))
+            {
+                if (archive.Entries.Count != 1 || archive.Entries[0].FullName != Path.GetFileName(source))
+                    throw new InvalidOperationException("UI self-test ZIP contains unexpected entries.");
+                await using var entry = archive.Entries[0].Open();
+                using var copy = new MemoryStream();
+                await entry.CopyToAsync(copy);
+                if (!data.AsSpan().SequenceEqual(copy.ToArray()))
+                    throw new InvalidOperationException("Standard ZIP round trip differs.");
+            }
+            var restore = Path.Combine(directory, "restore");
+            Directory.CreateDirectory(restore);
+            using var control = new OperationControl();
+            var extracted = await Task.Run(() => ZipExtractor.Extract(output, restore, control));
+            var restoredBytes = await File.ReadAllBytesAsync(Path.Combine(restore, Path.GetFileName(source)));
+            if (extracted.EntryCount != 1 || !data.AsSpan().SequenceEqual(restoredBytes))
+                throw new InvalidOperationException("Extractor round trip differs.");
+            _roundTripVerified = true;
+            FinishSelfTest(true, null);
+        }
+        catch (Exception error)
+        {
+            FinishSelfTest(false, error.ToString());
+        }
+        finally
+        {
+            try { Directory.Delete(directory, recursive: true); } catch { }
+        }
+    }
+
+    private async Task CaptureUiAsync(string stage)
+    {
+        if (_selfTestReport is null) return;
+        try
+        {
+            await Task.Delay(150);
+            var bitmap = new RenderTargetBitmap();
+            await bitmap.RenderAsync(_root);
+            if (bitmap.PixelWidth == 0 || bitmap.PixelHeight == 0)
+                throw new InvalidOperationException("The UI render target is empty.");
+            var buffer = await bitmap.GetPixelsAsync();
+            var pixels = new byte[buffer.Length];
+            using (var reader = DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
+            var directory = Path.GetDirectoryName(Path.GetFullPath(_selfTestReport))!;
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"winui-{stage}.png");
+            await File.WriteAllBytesAsync(path, []);
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            using var stream = await file.OpenAsync(FileAccessMode.ReadWrite);
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+                (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+            await encoder.FlushAsync();
+            _screenshots[stage] = path;
+        }
+        catch (Exception error)
+        {
+            _screenshotErrors.Add($"{stage}: {error}");
+        }
     }
 
     private void FinishSelfTest(bool ok, string? error)
@@ -667,6 +729,12 @@ public sealed class TaskWindow : Window
             {
                 ok,
                 error,
+                framework = "WinUI 3",
+                windowType = typeof(Window).AssemblyQualifiedName,
+                roundTripVerified = _roundTripVerified,
+                qualityCount = _qualityBox.Items.Count,
+                screenshots = _screenshots,
+                screenshotErrors = _screenshotErrors,
                 output = _lastInflation?.OutputPath,
                 ratio = _lastInflation?.RatioPercent,
                 entryCount = _lastInflation?.EntryCount,
@@ -681,7 +749,7 @@ public sealed class TaskWindow : Window
         }
         finally
         {
-            Dispatcher.BeginInvoke(() => Close(), DispatcherPriority.Background);
+            DispatcherQueue.TryEnqueue(() => Close());
         }
     }
 
@@ -774,17 +842,12 @@ public sealed class TaskWindow : Window
         var button = new Button
         {
             Content = text,
-            MinWidth = 86,
-            Height = 32,
-            Padding = new Thickness(14, 0, 14, 0),
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            BorderThickness = new Thickness(1),
-            Background = primary ? _palette.Accent : _palette.Card,
-            Foreground = primary ? _palette.AccentText : _palette.Text,
-            BorderBrush = primary ? _palette.Accent : _palette.Border,
-            Cursor = System.Windows.Input.Cursors.Hand,
+            MinWidth = 96,
+            MinHeight = 36,
+            Padding = new Thickness(16, 6, 16, 6),
         };
+        if (primary && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var style))
+            button.Style = (Style)style;
         return button;
     }
 
@@ -816,29 +879,20 @@ public sealed class TaskWindow : Window
 
     private static UiPalette LoadPalette()
     {
-        var light = true;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            if (key?.GetValue("AppsUseLightTheme") is int value) light = value != 0;
-        }
-        catch
-        {
-            // default to light
-        }
-        static Brush B(string hex)
-        {
-            var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
-            brush.Freeze();
-            return brush;
-        }
-        return light
-            ? new UiPalette(
-                B("#F3F3F3"), B("#FFFFFF"), B("#E1E1E1"), B("#1B1B1B"), B("#616161"),
-                B("#0067C0"), B("#FFFFFF"), B("#0F7B0F"), B("#E7F4E7"), B("#EAEAEA"), B("#FFF4CE"))
-            : new UiPalette(
-                B("#202020"), B("#2B2B2B"), B("#3D3D3D"), B("#FFFFFF"), B("#C7C7C7"),
-                B("#60CDFF"), B("#000000"), B("#6CCB5F"), B("#253B25"), B("#383838"), B("#403A22"));
+        static Brush Resource(string key, Windows.UI.Color fallback) =>
+            Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
+                ? brush : new SolidColorBrush(fallback);
+        return new UiPalette(
+            Resource("ApplicationPageBackgroundThemeBrush", Colors.Transparent),
+            Resource("CardBackgroundFillColorDefaultBrush", Colors.Transparent),
+            Resource("CardStrokeColorDefaultBrush", Colors.Gray),
+            Resource("TextFillColorPrimaryBrush", Colors.Black),
+            Resource("TextFillColorSecondaryBrush", Colors.Gray),
+            Resource("AccentTextFillColorPrimaryBrush", Colors.DodgerBlue),
+            Resource("TextOnAccentFillColorPrimaryBrush", Colors.White),
+            Resource("SystemFillColorSuccessBrush", Colors.ForestGreen),
+            Resource("SystemFillColorSuccessBackgroundBrush", Colors.Transparent),
+            Resource("ControlFillColorSecondaryBrush", Colors.Transparent),
+            Resource("SystemFillColorCautionBackgroundBrush", Colors.Transparent));
     }
 }
