@@ -34,7 +34,7 @@ dotnet run --project .\src\NoCompress.SelfTest\NoCompress.SelfTest.csproj -c Rel
 powershell -File .\installer\build_installer.ps1
 ```
 
-安装包输出到 `Windows\dist\NoCompress-Setup-1.0.0.exe`。
+安装包输出到 `Windows\dist\NoCompress-Setup-1.1.0.exe`。
 
 ## GitHub Actions
 
@@ -44,3 +44,11 @@ powershell -File .\installer\build_installer.ps1
 2. `windows-latest` 构建机：发布 win-x64 自包含单文件应用，使用 Inno Setup 生成 `.exe`，再静默安装、验证六个右键菜单键并静默卸载。
 
 最终工件名：`NoCompress-Windows-x64-Setup`。
+
+## Windows 11 新版右键菜单（1.1.0）
+
+原生 C++ IExplorerCommand DLL + sparse MSIX 应用身份。新版菜单可能由系统归入“不压缩包”分组。文件和文件夹显示两个膨胀选项，ZIP 增加两个解膨选项；传统菜单保持兼容。没有新增常驻 UI 或开机启动项。
+
+安装器以当前用户注册身份包；仅证书信任操作请求 UAC。身份包使用构建时临时生成的自签名代码签名证书，公钥加入 LocalMachine TrustedPeople，绝不加入 Root，不更改开发者模式。构建结束销毁私钥，安装器 EXE 仍无 Authenticode 签名。卸载先删除当前用户身份包，再在没有其他用户使用时移除本次证书信任。管理员取消或注册失败会明确报错，并将日志写入 `%LOCALAPPDATA%\NoCompress-shell-install.log`。
+
+GitHub 的 Windows Server 测试覆盖原生 COM、可见性、包声明和安装卸载；它不能替代真实 Windows 11 桌面中新菜单的目视验证。

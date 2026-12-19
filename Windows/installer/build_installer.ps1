@@ -53,12 +53,14 @@ if (-not (Test-Path $iscc)) {
     }
 }
 
+& (Join-Path $installerDir "build_shell.ps1") -PublishDir $publishDir
+
 Write-Host "编译 EXE 安装包…"
 & $iscc $iss
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC failed: $LASTEXITCODE"
 }
-$setup = Join-Path $distDir "NoCompress-Setup-1.0.0.exe"
+$setup = Join-Path $distDir "NoCompress-Setup-1.1.0.exe"
 if (-not (Test-Path $setup)) {
     throw "Installer was not produced: $setup"
 }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
+ <Identity Name="Benson.NoCompress.Shell" Publisher="CN=Benson NoCompress Shell" Version="1.1.0.0" ProcessorArchitecture="x64" />
+ <Properties><DisplayName>不压缩包</DisplayName><PublisherDisplayName>Benson</PublisherDisplayName><Logo>Assets\Logo.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
+ <Resources><Resource Language="zh-CN"/></Resources>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+ <Applications><Application Id="NoCompress" Executable="NoCompress.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+ <uap:VisualElements DisplayName="不压缩包" Description="不压缩包右键菜单" BackgroundColor="transparent" Square150x150Logo="Assets\Logo.png" Square44x44Logo="Assets\Logo.png" AppListEntry="none"/>
+ <Extensions>
+ <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="不压缩包">
+ <com:Class Id="68BC6D10-4507-4C44-9C30-884823ABC101" Path="NoCompress.Shell.dll" ThreadingModel="STA"/>
+ <com:Class Id="68BC6D10-4507-4C44-9C30-884823ABC102" Path="NoCompress.Shell.dll" ThreadingModel="STA"/>
+ <com:Class Id="68BC6D10-4507-4C44-9C30-884823ABC103" Path="NoCompress.Shell.dll" ThreadingModel="STA"/>
+ <com:Class Id="68BC6D10-4507-4C44-9C30-884823ABC104" Path="NoCompress.Shell.dll" ThreadingModel="STA"/>
+ </com:SurrogateServer></com:ComServer></com:Extension>
+ <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
+ <desktop5:ItemType Type="*">
+ <desktop5:Verb Id="File1" Clsid="68BC6D10-4507-4C44-9C30-884823ABC101"/>
+ <desktop5:Verb Id="File2" Clsid="68BC6D10-4507-4C44-9C30-884823ABC102"/>
+ </desktop5:ItemType>
+ <desktop5:ItemType Type="Directory">
+ <desktop5:Verb Id="Folder1" Clsid="68BC6D10-4507-4C44-9C30-884823ABC101"/>
+ <desktop5:Verb Id="Folder2" Clsid="68BC6D10-4507-4C44-9C30-884823ABC102"/>
+ </desktop5:ItemType>
+ <desktop5:ItemType Type=".zip">
+ <desktop5:Verb Id="Zip3" Clsid="68BC6D10-4507-4C44-9C30-884823ABC103"/>
+ <desktop5:Verb Id="Zip4" Clsid="68BC6D10-4507-4C44-9C30-884823ABC104"/>
+ </desktop5:ItemType>
+ </desktop4:FileExplorerContextMenus></desktop4:Extension>
+ </Extensions></Application></Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/></Capabilities>
+</Package>

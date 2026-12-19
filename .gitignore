@@ -10,3 +10,5 @@ Windows/**/bin/
 Windows/**/obj/
 *.user
 *.suo
+
+交付/

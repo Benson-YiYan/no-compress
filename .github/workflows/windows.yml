@@ -97,6 +97,16 @@ jobs:
           if (-not $json.ok) { throw "WPF UI self-test failed: $($json.error)" }
           if ($json.addedEntryCount -ne 0) { throw "WPF UI output added entries" }
 
+      - name: 原生 ExplorerCommand 测试
+        shell: pwsh
+        run: |
+          cmake -S Windows/shell -B Windows/artifacts/shell-test -A x64
+          if ($LASTEXITCODE) { throw "CMake configure failed" }
+          cmake --build Windows/artifacts/shell-test --config Release
+          if ($LASTEXITCODE) { throw "Shell build failed" }
+          ctest --test-dir Windows/artifacts/shell-test -C Release --output-on-failure
+          if ($LASTEXITCODE) { throw "Shell COM tests failed" }
+
       - name: 上传测试机证据
         if: always()
         uses: actions/upload-artifact@v4
@@ -128,7 +138,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.0.0.exe"
+          $setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.1.0.exe"
           $install = Start-Process -FilePath $setup `
             -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-") `
             -PassThru -Wait
@@ -161,6 +171,18 @@ jobs:
             $commandKey.Dispose()
           }
           Write-Host "Installed EXE and six context-menu verbs verified."
+          if ([Environment]::OSVersion.Version.Build -ge 22000) {
+            $package = Get-AppxPackage -Name Benson.NoCompress.Shell
+            if (-not $package) { throw "Modern shell package missing" }
+            if ($package.Version -ne "1.1.0.0") { throw "Wrong modern shell package version" }
+            $manifest = Get-AppxPackageManifest -Package $package.PackageFullName
+            $verbs = $manifest.SelectNodes("//*[local-name()='FileExplorerContextMenus']//*[local-name()='Verb']")
+            if ($verbs.Count -ne 6) { throw "Expected six modern context registrations" }
+            & Windows/artifacts/shell-build/Release/NoCompress.Shell.Test.exe --registered
+            if ($LASTEXITCODE) { throw "Packaged COM activation failed" }
+            Write-Host "Modern package registration, six verbs and COM activation verified."
+          }
+          $shellCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Join-Path $installDir 'NoCompress.Shell.cer'))
 
           $uninstaller = Join-Path $installDir "unins000.exe"
           if (-not (Test-Path $uninstaller)) { throw "Uninstaller missing" }
@@ -173,10 +195,12 @@ jobs:
           $leftover = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(
             "Software\Classes\*\shell\NoCompressInflateTo")
           if ($leftover) { $leftover.Dispose(); throw "Context menu key remained after uninstall" }
+          if (Get-AppxPackage -Name Benson.NoCompress.Shell) { throw "Modern shell package remained after uninstall" }
+          if (Test-Path "Cert:\LocalMachine\TrustedPeople\$($shellCert.Thumbprint)") { throw "Shell trust certificate remained after uninstall" }
 
       - name: 上传 Windows EXE 安装包
         uses: actions/upload-artifact@v4
         with:
           name: NoCompress-Windows-x64-Setup
-          path: Windows/dist/NoCompress-Setup-1.0.0.exe
+          path: Windows/dist/NoCompress-Setup-1.1.0.exe
           if-no-files-found: error
