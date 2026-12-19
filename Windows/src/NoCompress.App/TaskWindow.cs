@@ -517,7 +517,6 @@ public sealed class TaskWindow : Window
         AddResultRow("已浪费", ByteFormat.Bytes(result.OutputBytes > result.SourceBytes
             ? result.OutputBytes - result.SourceBytes
             : 0), _palette.Text);
-        AddResultRow("ZIP 内项目", $"{result.EntryCount} 项", _palette.Text);
         AddResultRow("用时", TimeText.Elapsed(result.Elapsed), _palette.Text);
 
         var reveal = MakeButton("在资源管理器中显示", primary: true);
@@ -546,7 +545,6 @@ public sealed class TaskWindow : Window
         AddResultRow("原样取回", ByteFormat.Bytes(result.ExtractedBytes), _palette.Text);
         AddResultRow(isInflatedArchive ? "原膨胀率" : "原压缩率",
             ByteFormat.Ratio(result.RatioPercent), _palette.Accent);
-        AddResultRow("ZIP 内项目", $"{result.EntryCount} 项", _palette.Text);
         AddResultRow("用时", TimeText.Elapsed(result.Elapsed), _palette.Text);
 
         var reveal = MakeButton("在资源管理器中显示", primary: true);

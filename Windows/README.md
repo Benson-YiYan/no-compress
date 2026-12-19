@@ -55,6 +55,6 @@ GitHub 的 Windows Server 测试覆盖原生 COM、可见性、包声明和安�
 
 ## WinUI 3（1.2.0）
 
-任务窗口使用 Microsoft.UI.Xaml 原生控件、系统主题和 Mica 背景（系统不支持时回退）；不使用 WPF。删除输出命名说明、解膨还原百分比和额外文件计数提示。功能与 ZIP 内容不变。
+任务窗口使用 Microsoft.UI.Xaml 原生控件、系统主题和 Mica 背景（系统不支持时回退）；不使用 WPF。删除输出命名说明、解膨还原百分比、额外文件计数提示和 ZIP 内项目行。功能与 ZIP 内容不变。
 
 通过 Windows App SDK WinUI 1.8 稳定组件和 .NET 8 自包含部署，运行时随 EXE 安装包一起安装，无需用户另外安装框架。应用文件以目录部署，安装包依然是一个 EXE。
