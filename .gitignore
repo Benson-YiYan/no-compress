@@ -12,3 +12,5 @@ Windows/**/obj/
 *.suo
 
 交付/
+
+Windows/src/NoCompress.App/Assets/Fonts/

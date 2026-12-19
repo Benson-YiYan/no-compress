@@ -16,6 +16,11 @@ if (Test-Path $publishDir) {
 New-Item -ItemType Directory -Force $publishDir | Out-Null
 New-Item -ItemType Directory -Force $distDir | Out-Null
 
+& (Join-Path $installerDir "prepare_fonts.ps1") -WindowsRoot $windowsRoot
+if (-not (Test-Path (Join-Path $windowsRoot "src\NoCompress.App\Assets\Fonts\NoCompressUI.ttf"))) {
+    throw "The offline UI font subset was not prepared."
+}
+
 Write-Host "发布自包含 Windows 应用…"
 dotnet publish $appProject `
     -c $Configuration `
@@ -76,4 +81,7 @@ $setup = Join-Path $distDir "NoCompress-Setup-1.2.0.exe"
 if (-not (Test-Path $setup)) {
     throw "Installer was not produced: $setup"
 }
+$payloadBytes = (Get-ChildItem $publishDir -Recurse -File | Measure-Object Length -Sum).Sum
+$setupBytes = (Get-Item $setup).Length
+Write-Host ("Offline payload: {0:N2} MiB; EXE installer: {1:N2} MiB" -f ($payloadBytes / 1MB), ($setupBytes / 1MB))
 Get-Item $setup | Format-List FullName, Length, LastWriteTime

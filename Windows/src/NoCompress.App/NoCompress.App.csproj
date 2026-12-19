@@ -15,6 +15,7 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
     <PublishTrimmed>false</PublishTrimmed>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>NoCompress</AssemblyName>
@@ -28,6 +29,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
     <ProjectReference Include="..\NoCompress.Core\NoCompress.Core.csproj" />
     <Content Include="Assets\NoCompress.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Unpackaged MRT Core builds generate the PRI but do not add it to publish.
        resources.pri also works when the Explorer sparse identity is registered.

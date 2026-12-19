@@ -22,6 +22,15 @@ namespace NoCompress.App;
 
 public sealed class TaskWindow : Window
 {
+    private static readonly string SystemFonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+    // The bundled subset keeps the same modern Chinese sans serif on every PC,
+    // including test machines without an East Asian system font.
+    private static readonly FontFamily TextFont = new("ms-appx:///Assets/Fonts/NoCompressUI.ttf#NoCompress UI");
+    private static readonly FontFamily DisplayFont = TextFont;
+    private static readonly FontFamily NumberFont = new(File.Exists(Path.Combine(SystemFonts, "SegUIVar.ttf"))
+        ? "Segoe UI Variable Text" : "Segoe UI");
+    private static readonly FontFamily IconFont = new(File.Exists(Path.Combine(SystemFonts, "SegFluentIcons.ttf"))
+        ? "Segoe Fluent Icons" : "Segoe MDL2 Assets");
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
     private sealed record UiPalette(
@@ -58,12 +67,12 @@ public sealed class TaskWindow : Window
     private readonly Dictionary<string, string> _screenshots = new();
     private readonly List<string> _screenshotErrors = new();
 
-    private readonly TextBlock _headerTitle = new();
-    private readonly TextBlock _headerSubtitle = new();
+    private readonly TextBlock _headerTitle = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _headerSubtitle = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly Border _headerPill = new();
-    private readonly TextBlock _headerPillText = new();
-    private readonly TextBlock _prepTitle = new();
-    private readonly TextBlock _prepFile = new();
+    private readonly TextBlock _headerPillText = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _prepTitle = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _prepFile = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly ComboBox _qualityBox = new();
     private readonly TextBox _destinationBox = new();
     private readonly Button _browseButton;
@@ -71,25 +80,25 @@ public sealed class TaskWindow : Window
     private readonly StackPanel _prepPanel = new();
     private readonly StackPanel _progressPanel = new();
     private readonly StackPanel _resultPanel = new();
-    private readonly TextBlock _progressMessage = new();
-    private readonly TextBlock _percentText = new();
+    private readonly TextBlock _progressMessage = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _percentText = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly ProgressBar _progressBar = new();
-    private readonly TextBlock _progressMeta = new();
-    private readonly TextBlock _ratioValue = new();
-    private readonly TextBlock _etaValue = new();
-    private readonly TextBlock _elapsedValue = new();
-    private readonly TextBlock _speedValue = new();
+    private readonly TextBlock _progressMeta = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _ratioValue = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _etaValue = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _elapsedValue = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _speedValue = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly Border _pauseBanner = new();
-    private readonly TextBlock _pauseBannerText = new();
+    private readonly TextBlock _pauseBannerText = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly Button _pauseButton;
     private readonly Button _cancelButton;
-    private readonly TextBlock _resultHeadline = new();
-    private readonly TextBlock _resultPath = new();
+    private readonly TextBlock _resultHeadline = new() { FontFamily = TextFont, FontSize = 14 };
+    private readonly TextBlock _resultPath = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly StackPanel _resultRows = new();
     private readonly StackPanel _resultButtons = new();
     private readonly StackPanel _prepButtons = new();
     private readonly StackPanel _progressButtons = new();
-    private readonly TextBlock _destinationSummary = new();
+    private readonly TextBlock _destinationSummary = new() { FontFamily = TextFont, FontSize = 14 };
     private readonly Border _resultPathCard = new();
     private readonly Border _resultDetailsCard = new();
     private readonly InfoBar _cancelInfo = new();
@@ -106,7 +115,7 @@ public sealed class TaskWindow : Window
         var scale = Math.Max(1, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         var width = Math.Min((int)(640 * scale), area?.WorkArea.Width ?? (int)(640 * scale));
-        var height = Math.Min((int)(420 * scale), area?.WorkArea.Height ?? (int)(420 * scale));
+        var height = Math.Min((int)(460 * scale), area?.WorkArea.Height ?? (int)(460 * scale));
         AppWindow.Resize(new SizeInt32(width, height));
         if (area is not null)
             AppWindow.Move(new PointInt32(
@@ -199,10 +208,11 @@ public sealed class TaskWindow : Window
     private UIElement BuildHeader()
     {
         var header = new StackPanel { Margin = new Thickness(24, 20, 24, 24), Spacing = 6 };
-        _headerTitle.FontSize = 24;
+        _headerTitle.FontFamily = DisplayFont;
+        _headerTitle.FontSize = 26;
         _headerTitle.FontWeight = FontWeights.SemiBold;
         _headerTitle.Foreground = _palette.Text;
-        _headerSubtitle.FontSize = 13;
+        _headerSubtitle.FontSize = 14;
         _headerSubtitle.Foreground = _palette.Secondary;
         _headerSubtitle.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTipService.SetToolTip(_headerSubtitle, _sourcePath);
@@ -221,7 +231,7 @@ public sealed class TaskWindow : Window
             _destinationSummary.Text = _destinationBox.Text;
             ToolTipService.SetToolTip(_destinationSummary, _destinationBox.Text);
         };
-        _destinationSummary.FontSize = 12;
+        _destinationSummary.FontSize = 14;
         _destinationSummary.Foreground = _palette.Secondary;
         _destinationSummary.TextTrimming = TextTrimming.CharacterEllipsis;
         var pathText = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -233,8 +243,12 @@ public sealed class TaskWindow : Window
         _browseButton.Click += async (_, _) => await BrowseDestinationAsync();
         _prepPanel.Children.Add(MakeCard(destinationRow));
 
-        _qualityBox.MinHeight = 32;
-        _qualityBox.MinWidth = 140;
+        _qualityBox.FontFamily = TextFont;
+        _qualityBox.FontSize = 14;
+        _qualityBox.CornerRadius = new CornerRadius(8);
+        _qualityBox.Padding = new Thickness(12, 8, 12, 8);
+        _qualityBox.MinHeight = 40;
+        _qualityBox.MinWidth = 156;
         _qualityBox.HorizontalAlignment = HorizontalAlignment.Right;
         _qualityBox.ItemsSource = InflationQualities.All.Select(InflationQualities.Name).ToArray();
         _qualityBox.SelectedIndex = Math.Max(0, InflationQualities.All.ToList()
@@ -254,11 +268,11 @@ public sealed class TaskWindow : Window
 
     private Grid SettingsRow(string glyph, FrameworkElement label, FrameworkElement control)
     {
-        var grid = new Grid { MinHeight = 48, ColumnSpacing = 16 };
+        var grid = new Grid { MinHeight = 52, ColumnSpacing = 16 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = new FontIcon { Glyph = glyph, FontSize = 20, Foreground = _palette.Secondary, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new FontIcon { FontFamily = IconFont, Glyph = glyph, FontSize = 20, Foreground = _palette.Secondary, VerticalAlignment = VerticalAlignment.Center };
         grid.Children.Add(icon);
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
@@ -276,11 +290,12 @@ public sealed class TaskWindow : Window
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _progressMessage.Foreground = _palette.Secondary;
-        _progressMessage.FontSize = 13;
+        _progressMessage.FontSize = 14;
         _progressMessage.VerticalAlignment = VerticalAlignment.Center;
         _progressMessage.TextTrimming = TextTrimming.CharacterEllipsis;
         top.Children.Add(_progressMessage);
-        _percentText.FontSize = 32;
+        _percentText.FontFamily = NumberFont;
+        _percentText.FontSize = 36;
         _percentText.FontWeight = FontWeights.SemiBold;
         _percentText.Foreground = _palette.Text;
         Grid.SetColumn(_percentText, 1);
@@ -313,11 +328,15 @@ public sealed class TaskWindow : Window
             Grid.SetRow(cells[i], i / 2);
             metrics.Children.Add(cells[i]);
         }
+        _ratioValue.FontFamily = NumberFont;
+        _elapsedValue.FontFamily = NumberFont;
+        _speedValue.FontFamily = NumberFont;
         _progressPanel.Children.Add(metrics);
         _pauseBanner.Visibility = Visibility.Collapsed;
         _pauseBanner.Child = new InfoBar
         {
             IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
+            FontFamily = TextFont, FontSize = 14, CornerRadius = new CornerRadius(8),
             Message = "任务已暂停。选择“继续”恢复。",
         };
         _progressPanel.Children.Add(_pauseBanner);
@@ -332,7 +351,8 @@ public sealed class TaskWindow : Window
         var contents = new StackPanel { Spacing = 6 };
         contents.Children.Add(MakeText(label, 12, false, _palette.Secondary));
         value.Text = "—";
-        value.FontSize = 22;
+        value.FontFamily = DisplayFont;
+        value.FontSize = 24;
         value.FontWeight = FontWeights.SemiBold;
         value.Foreground = _palette.Text;
         value.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -345,7 +365,7 @@ public sealed class TaskWindow : Window
         _resultPanel.Spacing = 12;
         var location = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         location.Children.Add(MakeText("保存位置", 12, false, _palette.Secondary));
-        _resultPath.FontSize = 13;
+        _resultPath.FontSize = 14;
         _resultPath.Foreground = _palette.Text;
         _resultPath.TextWrapping = TextWrapping.Wrap;
         _resultPath.MaxLines = 2;
@@ -354,13 +374,16 @@ public sealed class TaskWindow : Window
         var locationGrid = new Grid { ColumnSpacing = 16 };
         locationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         locationGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        locationGrid.Children.Add(new FontIcon { Glyph = "\uE8B7", FontSize = 20, Foreground = _palette.Secondary });
+        locationGrid.Children.Add(new FontIcon { FontFamily = IconFont, Glyph = "\uE8B7", FontSize = 20, Foreground = _palette.Secondary });
         Grid.SetColumn(location, 1);
         locationGrid.Children.Add(location);
         StyleCard(_resultPathCard, locationGrid);
         _resultPanel.Children.Add(_resultPathCard);
         StyleCard(_resultDetailsCard, _resultRows);
         _resultPanel.Children.Add(_resultDetailsCard);
+        _cancelInfo.FontFamily = TextFont;
+        _cancelInfo.FontSize = 14;
+        _cancelInfo.CornerRadius = new CornerRadius(8);
         _cancelInfo.IsOpen = true;
         _cancelInfo.IsClosable = false;
         _cancelInfo.Severity = InfoBarSeverity.Informational;
@@ -389,10 +412,12 @@ public sealed class TaskWindow : Window
     private void ConfigureForAction()
     {
         _isInflating = _action?.StartsWith("inflate", StringComparison.Ordinal) == true;
-        ResizeForStage(_isInflating ? 420 : 340);
+        ResizeForStage(_isInflating ? 460 : 360);
         _prepTitle.Text = _isInflating ? "准备膨胀" : "准备解膨";
         _prepFile.Text = _sourcePath ?? "";
         _destinationBox.Text = Path.GetDirectoryName(_sourcePath!) ?? "";
+        _destinationSummary.Text = _destinationBox.Text;
+        ToolTipService.SetToolTip(_destinationSummary, _destinationBox.Text);
         var chooseDestination = _action?.EndsWith("-to", StringComparison.Ordinal) == true;
         _destinationBox.IsReadOnly = !chooseDestination;
         _browseButton.Visibility = chooseDestination ? Visibility.Visible : Visibility.Collapsed;
@@ -494,7 +519,7 @@ public sealed class TaskWindow : Window
 
     private void ShowProgressUi()
     {
-        ResizeForStage(560);
+        ResizeForStage(600);
         _prepPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Collapsed;
         _progressPanel.Visibility = Visibility.Visible;
@@ -616,7 +641,7 @@ public sealed class TaskWindow : Window
 
     private void ShowResultShell(string title, string path)
     {
-        ResizeForStage(520);
+        ResizeForStage(580);
         _prepPanel.Visibility = Visibility.Collapsed;
         _progressPanel.Visibility = Visibility.Collapsed;
         _resultPanel.Visibility = Visibility.Visible;
@@ -692,7 +717,12 @@ public sealed class TaskWindow : Window
     private async Task BrowseDestinationAsync()
     {
         var destination = await PickFolderAsync();
-        if (destination is not null) _destinationBox.Text = destination;
+        if (destination is not null)
+        {
+            _destinationBox.Text = destination;
+            _destinationSummary.Text = destination;
+            ToolTipService.SetToolTip(_destinationSummary, destination);
+        }
     }
 
     private async Task ShowMessageAsync(string title, string message)
@@ -704,6 +734,9 @@ public sealed class TaskWindow : Window
             CloseButtonText = "确定",
             XamlRoot = _root.XamlRoot,
             RequestedTheme = _root.ActualTheme,
+            FontFamily = TextFont,
+            FontSize = 14,
+            CornerRadius = new CornerRadius(12),
         };
         await dialog.ShowAsync();
     }
@@ -866,20 +899,20 @@ public sealed class TaskWindow : Window
         card.BorderBrush = _palette.Border;
         card.BorderThickness = new Thickness(1);
         card.CornerRadius = new CornerRadius(12);
-        card.Padding = new Thickness(16);
+        card.Padding = new Thickness(20);
         card.Child = child;
     }
 
     private Grid MakeDetailRow(string label, TextBlock value)
     {
-        var grid = new Grid { MinHeight = 34, ColumnSpacing = 16 };
+        var grid = new Grid { MinHeight = 38, ColumnSpacing = 16 };
         grid.VerticalAlignment = VerticalAlignment.Center;
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var left = MakeText(label, 13, false, _palette.Secondary);
+        var left = MakeText(label, 14, false, _palette.Secondary);
         left.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(left);
-        value.FontSize = 13;
+        value.FontSize = 14;
         value.FontWeight = FontWeights.SemiBold;
         value.Foreground ??= _palette.Text;
         value.HorizontalAlignment = HorizontalAlignment.Right;
@@ -891,7 +924,7 @@ public sealed class TaskWindow : Window
 
     private void AddResultRow(string label, string value, Brush valueBrush)
     {
-        var valueText = MakeText(value, 13, true, valueBrush);
+        var valueText = MakeText(value, 14, true, valueBrush);
         valueText.HorizontalAlignment = HorizontalAlignment.Right;
         valueText.TextAlignment = TextAlignment.Right;
         valueText.Margin = new Thickness(18, 0, 0, 0);
@@ -910,6 +943,7 @@ public sealed class TaskWindow : Window
     private TextBlock MakeText(string text, double size, bool semibold, Brush brush) => new()
     {
         Text = text,
+        FontFamily = TextFont,
         FontSize = size,
         FontWeight = semibold ? FontWeights.SemiBold : FontWeights.Normal,
         Foreground = brush,
@@ -918,15 +952,20 @@ public sealed class TaskWindow : Window
 
     private Button MakeButton(string text, bool primary)
     {
-        var button = new Button
-        {
-            Content = text,
-            MinWidth = 88,
-            MinHeight = 32,
-            Padding = new Thickness(16, 4, 16, 4),
-        };
-        if (primary && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var style))
-            button.Style = (Style)style;
+        var button = new Button();
+        var styleKey = primary ? "AccentButtonStyle" : "DefaultButtonStyle";
+        if (Application.Current.Resources.TryGetValue(styleKey, out var style) && style is Style nativeStyle)
+            button.Style = nativeStyle;
+        // Local typography and radii refine the native WinUI template. Its theme
+        // brushes, focus visuals, pointer-over and pressed states remain intact.
+        button.Content = text;
+        button.FontFamily = TextFont;
+        button.FontSize = 14;
+        button.FontWeight = FontWeights.Medium;
+        button.CornerRadius = new CornerRadius(8);
+        button.MinWidth = 96;
+        button.MinHeight = 40;
+        button.Padding = new Thickness(18, 8, 18, 8);
         return button;
     }
 
@@ -958,17 +997,19 @@ public sealed class TaskWindow : Window
 
     private static UiPalette LoadPalette()
     {
+        var dark = Application.Current.RequestedTheme == ApplicationTheme.Dark;
+        static Windows.UI.Color C(byte a, byte r, byte g, byte b) => new() { A = a, R = r, G = g, B = b };
         static Brush Resource(string key, Windows.UI.Color fallback) =>
             Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
                 ? brush : new SolidColorBrush(fallback);
         return new UiPalette(
-            Resource("ApplicationPageBackgroundThemeBrush", Colors.Transparent),
-            Resource("CardBackgroundFillColorDefaultBrush", Colors.Transparent),
-            Resource("CardStrokeColorDefaultBrush", Colors.Gray),
-            Resource("TextFillColorPrimaryBrush", Colors.Black),
-            Resource("TextFillColorSecondaryBrush", Colors.Gray),
-            Resource("AccentTextFillColorPrimaryBrush", Colors.DodgerBlue),
-            Resource("TextOnAccentFillColorPrimaryBrush", Colors.White),
+            Resource("ApplicationPageBackgroundThemeBrush", dark ? C(255, 32, 32, 32) : C(255, 243, 243, 243)),
+            Resource("CardBackgroundFillColorDefaultBrush", dark ? C(12, 255, 255, 255) : C(180, 255, 255, 255)),
+            Resource("CardStrokeColorDefaultBrush", dark ? C(24, 255, 255, 255) : C(15, 0, 0, 0)),
+            Resource("TextFillColorPrimaryBrush", dark ? Colors.White : C(255, 27, 27, 27)),
+            Resource("TextFillColorSecondaryBrush", dark ? C(255, 199, 199, 199) : C(255, 92, 92, 92)),
+            Resource("AccentTextFillColorPrimaryBrush", dark ? C(255, 96, 205, 255) : C(255, 0, 103, 192)),
+            Resource("TextOnAccentFillColorPrimaryBrush", dark ? Colors.Black : Colors.White),
             Resource("SystemFillColorSuccessBrush", Colors.ForestGreen),
             Resource("SystemFillColorSuccessBackgroundBrush", Colors.Transparent),
             Resource("ControlFillColorSecondaryBrush", Colors.Transparent),
