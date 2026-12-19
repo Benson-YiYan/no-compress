@@ -14,3 +14,6 @@ Windows/**/obj/
 交付/
 
 Windows/src/NoCompress.App/Assets/Fonts/
+
+__pycache__/
+*.pyc
