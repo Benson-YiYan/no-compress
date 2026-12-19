@@ -12,5 +12,5 @@
     <choice id="default" visible="false" title="不压缩包">
         <pkg-ref id="com.benson.nocompress.pkg"/>
     </choice>
-    <pkg-ref id="com.benson.nocompress.pkg" version="1.0.0" onConclusion="none">NoCompress.pkg</pkg-ref>
+    <pkg-ref id="com.benson.nocompress.pkg" version="1.0.1" onConclusion="none">NoCompress.pkg</pkg-ref>
 </installer-gui-script>

@@ -8,7 +8,7 @@ PAYLOAD="$BUILD/pkg-root"
 PKG_STAGE="$BUILD/pkg"
 PKG_SCRIPTS="$BUILD/pkg-scripts"
 APP="$BUILD/不压缩包.app"
-VERSION="1.0.0"
+VERSION="1.0.1"
 OUT="$DIST/不压缩包-$VERSION.pkg"
 
 bash "$ROOT/Scripts/build.sh"

@@ -99,7 +99,7 @@ struct ContentView: View {
         case .extraction(let result):
             return result.sourceURL.lastPathComponent
         case .none:
-            return "从 Finder 右键菜单启动，不常驻、不占 Dock"
+            return ""
         }
     }
 
@@ -167,13 +167,6 @@ struct ContentView: View {
                         title: "处理速度",
                         systemImage: "speedometer",
                         value: TimeText.speed(progress.speedBytesPerSecond)
-                    )
-                    Divider()
-                    DetailRow(
-                        title: "额外塞入的文件",
-                        systemImage: "doc.badge.plus",
-                        value: "0 项",
-                        valueColor: .green
                     )
                 }
                 .padding(.vertical, 2)
@@ -248,12 +241,6 @@ struct ContentView: View {
                             .truncationMode(.middle)
                     }
                     Spacer()
-                    Text("新增文件 0")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.12), in: Capsule())
                 }
                 .padding(3)
             }
@@ -276,10 +263,6 @@ struct ContentView: View {
                         systemImage: "arrow.up.left.and.arrow.down.right",
                         value: ByteFormat.string(result.outputBytes > result.sourceBytes ? result.outputBytes - result.sourceBytes : 0)
                     )
-                    Divider()
-                    DetailRow(title: "ZIP 内项目", systemImage: "list.bullet.rectangle", value: "\(result.entryCount) 项（全部是原物）")
-                    Divider()
-                    DetailRow(title: "解膨还原", systemImage: "checkmark.circle", value: "100%", valueColor: .green)
                     Divider()
                     DetailRow(title: "用时", systemImage: "clock", value: TimeText.elapsed(result.elapsed))
                 }
@@ -325,7 +308,7 @@ struct ContentView: View {
                         .font(.system(size: 34))
                         .foregroundStyle(.green)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(isInflated ? "已经解膨，内容 100% 原样回来" : "已经解压，内容 100% 原样回来")
+                        Text(isInflated ? "解膨完成" : "解压完成")
                             .font(.system(size: 16, weight: .semibold))
                         Text(outputName)
                             .font(.system(size: 12))
@@ -334,12 +317,6 @@ struct ContentView: View {
                             .truncationMode(.middle)
                     }
                     Spacer()
-                    Text("还原 100%")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.12), in: Capsule())
                 }
                 .padding(3)
             }
@@ -356,12 +333,6 @@ struct ContentView: View {
                         value: ByteFormat.ratio(result.ratioPercent),
                         valueColor: .accentColor
                     )
-                    Divider()
-                    DetailRow(title: "解膨还原", systemImage: "checkmark.circle", value: "100%", valueColor: .green)
-                    Divider()
-                    DetailRow(title: "ZIP 内项目", systemImage: "list.bullet.rectangle", value: "\(result.entryCount) 项")
-                    Divider()
-                    DetailRow(title: "膨胀区额外解出的文件", systemImage: "doc.badge.plus", value: "0 项", valueColor: .green)
                     Divider()
                     DetailRow(title: "用时", systemImage: "clock", value: TimeText.elapsed(result.elapsed))
                 }
@@ -400,9 +371,6 @@ struct ContentView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Label("仅右键唤起 · 无后台常驻 · 无 Dock 图标", systemImage: "hand.tap")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
             Spacer()
             Text("Designed by 不压缩包 in Guangzhou · Think inflated.")
                 .font(.system(size: 11))

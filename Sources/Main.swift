@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-private let appVersion = "1.0.0"
+private let appVersion = "1.0.1"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
@@ -295,8 +295,8 @@ private func runCLI(_ arguments: [String]) -> Int32 {
                 print("✅ 解膨成功：\(result.sourceURL.lastPathComponent) → \(names)")
                 print(
                     "   膨胀包 \(ByteFormat.string(result.archiveBytes)) → 原样取回 \(ByteFormat.string(result.extractedBytes))"
-                        + " ｜ 解膨还原 100% ｜ 原膨胀率 \(ByteFormat.ratio(result.ratioPercent))"
-                        + " ｜ \(result.entryCount) 项 ｜ 新增 0 项 ｜ \(String(format: "%.2f", result.elapsed)) 秒"
+                        + " ｜ 原膨胀率 \(ByteFormat.ratio(result.ratioPercent))"
+                        + " ｜ \(String(format: "%.2f", result.elapsed)) 秒"
                 )
             } else {
                 let jitter = InflationQuality.allCases
@@ -311,7 +311,7 @@ private func runCLI(_ arguments: [String]) -> Int32 {
                 print(
                     "   原数据 \(ByteFormat.string(result.sourceBytes)) → 膨胀包 \(ByteFormat.string(result.outputBytes))"
                         + " ｜ 压缩率 \(ByteFormat.ratio(result.ratioPercent))"
-                        + " ｜ ZIP 内 \(result.entryCount) 项 ｜ 新增 0 项 ｜ \(String(format: "%.2f", result.elapsed)) 秒"
+                        + " ｜ \(String(format: "%.2f", result.elapsed)) 秒"
                 )
             }
         } catch {

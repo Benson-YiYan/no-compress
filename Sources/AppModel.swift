@@ -449,8 +449,8 @@ final class AppModel: ObservableObject {
                 : "已取消。临时文件已经清理，你的原文件安然无恙。"
         } else if made > 0 {
             statusText = made == 1
-                ? "任务完成！包内新增文件 0 个，解膨还原 100%。"
-                : "一口气处理了 \(made) 项，里面都没多塞东西。"
+                ? "任务完成！"
+                : "已完成 \(made) 项任务。"
             _ = outputs
         } else if errorMessage == nil {
             statusText = "把文件或文件夹丢进来，剩下的交给膨胀。"
