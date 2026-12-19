@@ -5,12 +5,17 @@ namespace NoCompress.Core;
 
 public enum InflationQuality
 {
-    Fastest = 120,
-    Faster = 140,
-    Medium = 160,
-    High = 180,
-    VeryHigh = 200,
-    Maximum = 1000,
+    Fastest = 200,
+    Fast = 300,
+    Faster = 400,
+    Medium = 500,
+    FairlyGood = 600,
+    Good = 700,
+    VeryGood = 800,
+    Best = 900,
+    Super = 1000,
+    Overloaded = 2000,
+    Extreme = 10000,
 }
 
 public static class InflationQualities
@@ -18,26 +23,40 @@ public static class InflationQualities
     public static IReadOnlyList<InflationQuality> All { get; } =
     [
         InflationQuality.Fastest,
+        InflationQuality.Fast,
         InflationQuality.Faster,
         InflationQuality.Medium,
-        InflationQuality.High,
-        InflationQuality.VeryHigh,
-        InflationQuality.Maximum,
+        InflationQuality.FairlyGood,
+        InflationQuality.Good,
+        InflationQuality.VeryGood,
+        InflationQuality.Best,
+        InflationQuality.Super,
+        InflationQuality.Overloaded,
+        InflationQuality.Extreme,
     ];
 
     public static int Percent(InflationQuality quality) => (int)quality;
 
-    public static double Jitter(InflationQuality quality) =>
-        quality == InflationQuality.Maximum ? 100.0 : 5.0;
+    public static double Jitter(InflationQuality quality) => quality switch
+    {
+        InflationQuality.Overloaded => 200.0,
+        InflationQuality.Extreme => 1000.0,
+        _ => 25.0,
+    };
 
     public static string Name(InflationQuality quality) => quality switch
     {
         InflationQuality.Fastest => "最快",
+        InflationQuality.Fast => "快",
         InflationQuality.Faster => "较快",
         InflationQuality.Medium => "中",
-        InflationQuality.High => "高",
-        InflationQuality.VeryHigh => "极高",
-        InflationQuality.Maximum => "最高",
+        InflationQuality.FairlyGood => "较好",
+        InflationQuality.Good => "好",
+        InflationQuality.VeryGood => "很好",
+        InflationQuality.Best => "最好",
+        InflationQuality.Super => "超级",
+        InflationQuality.Overloaded => "超载",
+        InflationQuality.Extreme => "极限",
         _ => throw new ArgumentOutOfRangeException(nameof(quality)),
     };
 

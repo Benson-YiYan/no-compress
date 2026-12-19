@@ -83,14 +83,23 @@ void AssertTreesEqual(string expectedRoot, string actualRoot)
 
 try
 {
-    Run("六档质量名称、标准与误差范围", () =>
+    Run("十一档质量名称、标准与误差范围", () =>
     {
-        var names = InflationQualities.All.Select(InflationQualities.Name).ToArray();
-        Assert(names.SequenceEqual(["最快", "较快", "中", "高", "极高", "最高"]), "质量名称不正确。");
-        Assert(InflationQualities.Percent(InflationQuality.VeryHigh) == 200, "极高标准应为 200%。");
-        Assert(InflationQualities.Jitter(InflationQuality.VeryHigh) == 5, "极高误差应为 ±5。");
-        Assert(InflationQualities.Percent(InflationQuality.Maximum) == 1000, "最高标准应为 1000%。");
-        Assert(InflationQualities.Jitter(InflationQuality.Maximum) == 100, "最高误差应为 ±100。");
+        var expected = new (string Name, int Percent, double Jitter)[]
+        {
+            ("最快", 200, 25), ("快", 300, 25), ("较快", 400, 25), ("中", 500, 25),
+            ("较好", 600, 25), ("好", 700, 25), ("很好", 800, 25), ("最好", 900, 25),
+            ("超级", 1000, 25), ("超载", 2000, 200), ("极限", 10000, 1000),
+        };
+        Assert(InflationQualities.All.Count == expected.Length, "质量档位数量不正确。");
+        for (var index = 0; index < expected.Length; index++)
+        {
+            var quality = InflationQualities.All[index];
+            Assert(InflationQualities.Name(quality) == expected[index].Name, "质量名称不正确。");
+            Assert(InflationQualities.Percent(quality) == expected[index].Percent, "质量标准不正确。");
+            Assert(InflationQualities.Jitter(quality) == expected[index].Jitter, "质量误差不正确。");
+            Assert(InflationQualities.Matching(expected[index].Percent) == quality, "质量反向匹配不正确。");
+        }
     });
 
     Run("压缩率显示最多两位小数", () =>
@@ -113,10 +122,10 @@ try
         WriteFile(folder, "内容.txt", "folder"u8.ToArray());
         File.WriteAllBytes(Path.Combine(output, "小.zip"), [1, 2, 3]);
 
-        var r1 = ZipInflator.Inflate(text, output, 160, 5);
-        var r2 = ZipInflator.Inflate(archive, output, 160, 5);
-        var r3 = ZipInflator.Inflate(hidden, output, 160, 5);
-        var r4 = ZipInflator.Inflate(folder, output, 160, 5);
+        var r1 = ZipInflator.Inflate(text, output, 500, 25);
+        var r2 = ZipInflator.Inflate(archive, output, 500, 25);
+        var r3 = ZipInflator.Inflate(hidden, output, 500, 25);
+        var r4 = ZipInflator.Inflate(folder, output, 500, 25);
         Assert(Path.GetFileName(r1.OutputPath) == "小 (2).zip", Path.GetFileName(r1.OutputPath));
         Assert(Path.GetFileName(r2.OutputPath) == "a.tar.zip", Path.GetFileName(r2.OutputPath));
         Assert(Path.GetFileName(r3.OutputPath) == ".hidden.zip", Path.GetFileName(r3.OutputPath));
@@ -130,7 +139,7 @@ try
         var content = RandomBytes(256 * 1024 + 17);
         var file = WriteFile(src, "plain.txt", content);
         var outDir = NewDirectory("standard-out");
-        var result = ZipInflator.Inflate(file, outDir, 160, 0);
+        var result = ZipInflator.Inflate(file, outDir, 500, 0);
         using (var archive = ZipFile.OpenRead(result.OutputPath))
         {
             Assert(archive.Entries.Count == 1, "ZIP 条目数不是 1。");
@@ -158,7 +167,7 @@ try
         WriteFile(folder, "中文 文件名.txt", RandomBytes(32_000));
         WriteFile(folder, ".hidden", "隐藏"u8.ToArray());
         WriteFile(folder, Path.Combine("子目录", "data.bin"), RandomBytes(50_000));
-        var inflated = ZipInflator.Inflate(folder, NewDirectory("folder-inflated"), 180, 0);
+        var inflated = ZipInflator.Inflate(folder, NewDirectory("folder-inflated"), 600, 0);
         var restoreDir = NewDirectory("folder-restore");
         var restored = ZipExtractor.Extract(inflated.OutputPath, restoreDir);
         Assert(restored.OutputPaths.Count == 1, "自带解膨输出数量错误。");
@@ -206,7 +215,7 @@ try
         using (var pausedControl = new OperationControl())
         {
             pausedControl.Pause();
-            var inflateTask = Task.Run(() => ZipInflator.Inflate(bigFile, pauseOut, 120, 0, pausedControl));
+            var inflateTask = Task.Run(() => ZipInflator.Inflate(bigFile, pauseOut, 200, 0, pausedControl));
             Thread.Sleep(150);
             Assert(!inflateTask.IsCompleted, "膨胀任务在暂停状态完成了。");
             pausedControl.Resume();
@@ -219,22 +228,20 @@ try
         {
             cancelledControl.Cancel();
             var threw = false;
-            try { ZipInflator.Inflate(bigFile, cancelOut, 120, 0, cancelledControl); }
+            try { ZipInflator.Inflate(bigFile, cancelOut, 200, 0, cancelledControl); }
             catch (OperationCanceledException) { threw = true; }
             Assert(threw, "取消没有抛出 OperationCanceledException。");
             Assert(!Directory.EnumerateFileSystemEntries(cancelOut).Any(), "取消后残留了输出或临时文件。");
         }
     });
 
-    Run("极高与最高档随机误差范围", () =>
+    Run("十一档随机误差范围", () =>
     {
         var source = WriteFile(NewDirectory("random-src"), "random.bin", RandomBytes(4200));
-        foreach (var (quality, jitter, count) in new[]
-                 {
-                     (InflationQuality.VeryHigh, 5.0, 12),
-                     (InflationQuality.Maximum, 100.0, 12),
-                 })
+        foreach (var quality in InflationQualities.All)
         {
+            const int count = 8;
+            var jitter = InflationQualities.Jitter(quality);
             var output = NewDirectory($"random-out-{(int)quality}");
             var values = new List<double>();
             for (var index = 0; index < count; index++)

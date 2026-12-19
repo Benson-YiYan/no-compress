@@ -53,8 +53,8 @@ public static class ZipInflator
     public static InflationResult Inflate(
         string sourcePath,
         string? destinationDirectory = null,
-        int standardPercent = 160,
-        double jitterPercentagePoints = 5.0,
+        int standardPercent = 500,
+        double jitterPercentagePoints = 25.0,
         OperationControl? control = null,
         IProgress<OperationProgress>? progress = null)
     {

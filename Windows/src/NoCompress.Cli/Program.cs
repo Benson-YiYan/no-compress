@@ -2,7 +2,7 @@ using System.Globalization;
 using NoCompress.Core;
 
 var extract = false;
-var percent = 160;
+var percent = (int)InflationQuality.Medium;
 double? explicitJitter = null;
 string? destination = null;
 var paths = new List<string>();
@@ -43,7 +43,7 @@ for (var index = 0; index < args.Length; index++)
             PrintHelp();
             return 0;
         case "--version":
-            Console.WriteLine("不压缩包 Windows 1.0.0");
+            Console.WriteLine("不压缩包 Windows 1.3.0");
             return 0;
         default:
             if (args[index].StartsWith('-'))
@@ -95,11 +95,11 @@ static void PrintHelp()
 {
     Console.WriteLine(
         """
-        不压缩包 Windows 1.0.0
+        不压缩包 Windows 1.3.0
 
-        NoCompress.Cli [--percent 160] [--jitter 5] [--to 目录] 文件或文件夹...
+        NoCompress.Cli [--percent 500] [--jitter 25] [--to 目录] 文件或文件夹...
         NoCompress.Cli --extract [--to 目录] ZIP...
 
-        质量：最快、较快、中、高、极高、最高
+        质量：最快、快、较快、中、较好、好、很好、最好、超级、超载、极限
         """);
 }

@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-private let appVersion = "1.0.1"
+private let appVersion = "1.1.0"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
@@ -224,10 +224,10 @@ private func printHelp() {
           不压缩包
 
         命令行：
-          不压缩包 --cli [--percent 160] [--to 输出目录] 文件或文件夹...
+          不压缩包 --cli [--percent 500] [--to 输出目录] 文件或文件夹...
           不压缩包 --cli --extract [--to 输出目录] 膨胀包.zip...
 
-        膨胀质量：最快 · 较快 · 中 · 高 · 极高 · 最高
+        膨胀质量：最快 · 快 · 较快 · 中 · 较好 · 好 · 很好 · 最好 · 超级 · 超载 · 极限
         每次真实压缩率会按该质量的误差范围随机浮动。
         """
     )
@@ -259,7 +259,7 @@ private func runCLI(_ arguments: [String]) -> Int32 {
                 fputs("错误：--percent 后面要跟一个整数。\n", stderr)
                 return 2
             }
-            percent = min(max(value, 101), 1000)
+            percent = min(max(value, 101), 10000)
         case "--to":
             index += 1
             guard index < arguments.count else {
@@ -299,8 +299,7 @@ private func runCLI(_ arguments: [String]) -> Int32 {
                         + " ｜ \(String(format: "%.2f", result.elapsed)) 秒"
                 )
             } else {
-                let jitter = InflationQuality.allCases
-                    .first(where: { $0.percent == percent })?.jitter ?? 5.0
+                let jitter = InflationQuality.matching(percent: percent).jitter
                 let result = try Inflater.inflate(
                     sourceURL: input,
                     destinationDirectory: destination,

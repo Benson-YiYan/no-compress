@@ -54,8 +54,8 @@ public sealed class TaskWindow : Window
     private bool _selfTestMode;
     private bool _isInflating;
     private bool _running;
-    private int _qualityPercent = 160;
-    private double _qualityJitter = 5;
+    private int _qualityPercent = (int)InflationQuality.Medium;
+    private double _qualityJitter = 25;
     private OperationControl? _control;
     private InflationResult? _lastInflation;
     private ExtractionResult? _lastExtraction;
@@ -755,8 +755,8 @@ public sealed class TaskWindow : Window
             _sourcePath = source;
             _destination = directory;
             _isInflating = true;
-            _qualityPercent = 160;
-            _qualityJitter = 5;
+            _qualityPercent = (int)InflationQuality.Medium;
+            _qualityJitter = InflationQualities.Jitter(InflationQuality.Medium);
             ConfigureForAction();
             await CaptureUiAsync("preparation");
             if (!await StartOperationAsync() || _lastInflation is null) return;
@@ -974,12 +974,15 @@ public sealed class TaskWindow : Window
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\NoCompress");
-            return key?.GetValue("QualityPercent") is int value ? value : 160;
+            if (key?.GetValue("QualityPercent") is int value
+                && InflationQualities.All.Any(quality => InflationQualities.Percent(quality) == value))
+                return value;
         }
         catch
         {
-            return 160;
+            // Treat unreadable or legacy preferences as Medium below.
         }
+        return (int)InflationQuality.Medium;
     }
 
     private static void SaveQuality(int percent)

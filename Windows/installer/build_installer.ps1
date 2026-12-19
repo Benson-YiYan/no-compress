@@ -77,7 +77,7 @@ Write-Host "编译 EXE 安装包…"
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC failed: $LASTEXITCODE"
 }
-$setup = Join-Path $distDir "NoCompress-Setup-1.2.0.exe"
+$setup = Join-Path $distDir "NoCompress-Setup-1.3.0.exe"
 if (-not (Test-Path $setup)) {
     throw "Installer was not produced: $setup"
 }

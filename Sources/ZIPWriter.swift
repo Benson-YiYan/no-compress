@@ -121,7 +121,7 @@ enum Inflater {
         sourceURL: URL,
         destinationDirectory: URL? = nil,
         expansionPercent: Double,
-        jitterPercentagePoints: Double = 5.0,
+        jitterPercentagePoints: Double = 25.0,
         control: OperationControl? = nil,
         progress: ((OperationProgress) -> Void)? = nil
     ) throws -> InflationResult {

@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = "Stop"
-$setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.2.0.exe"
+$setup = Resolve-Path "Windows/dist/NoCompress-Setup-1.3.0.exe"
 $install = Start-Process -FilePath $setup `
   -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-") `
   -PassThru -Wait
@@ -47,7 +47,7 @@ Write-Host "Installed EXE and six context-menu verbs verified."
 if ([Environment]::OSVersion.Version.Build -ge 22000) {
   $package = Get-AppxPackage -Name Benson.NoCompress.Shell
   if (-not $package) { throw "Modern shell package missing" }
-  if ($package.Version -ne "1.2.0.0") { throw "Wrong modern shell package version" }
+  if ($package.Version -ne "1.3.0.0") { throw "Wrong modern shell package version" }
   $manifest = Get-AppxPackageManifest -Package $package.PackageFullName
   $verbs = $manifest.SelectNodes("//*[local-name()='FileExplorerContextMenus']//*[local-name()='Verb']")
   if ($verbs.Count -ne 6) { throw "Expected six modern context registrations" }

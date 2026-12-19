@@ -4,12 +4,17 @@ import Combine
 import UniformTypeIdentifiers
 
 enum InflationQuality: Int, CaseIterable, Identifiable {
-    case fastest = 120
-    case faster = 140
-    case medium = 160
-    case high = 180
-    case veryHigh = 200
-    case maximum = 1000
+    case fastest = 200
+    case fast = 300
+    case faster = 400
+    case medium = 500
+    case fairlyGood = 600
+    case good = 700
+    case veryGood = 800
+    case best = 900
+    case superQuality = 1000
+    case overloaded = 2000
+    case extreme = 10000
 
     var id: Int { rawValue }
     var percent: Int { rawValue }
@@ -17,16 +22,25 @@ enum InflationQuality: Int, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .fastest: return "最快"
+        case .fast: return "快"
         case .faster: return "较快"
         case .medium: return "中"
-        case .high: return "高"
-        case .veryHigh: return "极高"
-        case .maximum: return "最高"
+        case .fairlyGood: return "较好"
+        case .good: return "好"
+        case .veryGood: return "很好"
+        case .best: return "最好"
+        case .superQuality: return "超级"
+        case .overloaded: return "超载"
+        case .extreme: return "极限"
         }
     }
 
     var jitter: Double {
-        self == .maximum ? 100.0 : 5.0
+        switch self {
+        case .overloaded: return 200.0
+        case .extreme: return 1000.0
+        default: return 25.0
+        }
     }
 
     var menuTitle: String {
@@ -110,7 +124,7 @@ final class AppModel: ObservableObject {
 
     private init() {
         let stored = UserDefaults.standard.integer(forKey: Self.qualityKey)
-        quality = stored == 0 ? .medium : .matching(percent: stored)
+        quality = InflationQuality(rawValue: stored) ?? .medium
     }
 
     func setQuality(_ value: InflationQuality) {

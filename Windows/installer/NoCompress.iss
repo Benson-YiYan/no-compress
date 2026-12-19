@@ -1,5 +1,5 @@
 #define AppName "不压缩包"
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 #define AppExeName "NoCompress.exe"
 
 [Setup]
@@ -7,8 +7,8 @@ AppId={{7E67B629-3B5A-4E9A-A4B2-09C6A2C8619C}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Benson
-VersionInfoVersion=1.2.0.0
-VersionInfoProductVersion=1.2.0.0
+VersionInfoVersion=1.3.0.0
+VersionInfoProductVersion=1.3.0.0
 VersionInfoProductTextVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\NoCompress
 DefaultGroupName={#AppName}

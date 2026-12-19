@@ -157,5 +157,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NoCompress-Windows-x64-Setup
-          path: Windows/dist/NoCompress-Setup-1.2.0.exe
+          path: Windows/dist/NoCompress-Setup-1.3.0.exe
           if-no-files-found: error
