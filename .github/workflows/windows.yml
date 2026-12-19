@@ -91,7 +91,12 @@ jobs:
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
             throw "WinUI 3 UI self-test timed out"
           }
-          if ($process.ExitCode -ne 0) { throw "WinUI 3 UI self-test exit code $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path $report) { Get-Content $report -Raw }
+            Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=(Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'NoCompress' } | Select-Object -First 4 | Format-List Message
+            throw "WinUI 3 UI self-test exit code $($process.ExitCode)"
+          }
           if (-not (Test-Path $report)) { throw "WinUI 3 UI self-test report missing" }
           $json = Get-Content $report -Raw | ConvertFrom-Json
           if (-not $json.ok) { throw "WinUI 3 UI self-test failed: $($json.error)" }

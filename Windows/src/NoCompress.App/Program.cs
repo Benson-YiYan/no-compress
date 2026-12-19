@@ -2,6 +2,8 @@ using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.XamlTypeInfo;
 
 namespace NoCompress.App;
 
@@ -40,9 +42,14 @@ internal static class Program
     }
 }
 
-internal sealed class TaskApplication : Application
+internal sealed class TaskApplication : Application, IXamlMetadataProvider
 {
     private TaskWindow? _window;
+    private XamlControlsXamlMetaDataProvider? _metadata;
+    private XamlControlsXamlMetaDataProvider Metadata => _metadata ??= new();
+    public IXamlType GetXamlType(Type type) => Metadata.GetXamlType(type);
+    public IXamlType GetXamlType(string fullName) => Metadata.GetXamlType(fullName);
+    public XmlnsDefinition[] GetXmlnsDefinitions() => Metadata.GetXmlnsDefinitions();
     private readonly string[] _args;
     private readonly bool _selfTest;
 
@@ -50,7 +57,6 @@ internal sealed class TaskApplication : Application
     {
         _args = args;
         _selfTest = selfTest;
-        Resources.MergedDictionaries.Add(new XamlControlsResources());
         UnhandledException += (_, e) =>
         {
             Program.WriteFailure(selfTest ? args[1] : null, e.Exception);
@@ -62,8 +68,18 @@ internal sealed class TaskApplication : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = _selfTest ? new TaskWindow(null, null, _args[1]) : new TaskWindow(_args[1], _args[2]);
-        _window.Closed += (_, _) => { _window = null; Exit(); };
-        _window.Activate();
+        try
+        {
+            Resources.MergedDictionaries.Add(new XamlControlsResources());
+            _window = _selfTest ? new TaskWindow(null, null, _args[1]) : new TaskWindow(_args[1], _args[2]);
+            _window.Closed += (_, _) => { _window = null; Exit(); };
+            _window.Activate();
+        }
+        catch (Exception error)
+        {
+            Program.WriteFailure(_selfTest ? _args[1] : null, error);
+            Environment.ExitCode = 1;
+            Exit();
+        }
     }
 }
