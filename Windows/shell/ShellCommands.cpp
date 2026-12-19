@@ -111,7 +111,7 @@ public:
         if (!items) return E_INVALIDARG;
         EXPCMDSTATE state{};
         GetState(items, FALSE, &state);
-        if (state != ECS_ENABLED) return E_INVALIDARG;
+        if (state != static_cast<EXPCMDSTATE>(ECS_ENABLED)) return E_INVALIDARG;
         const auto app = AppPath();
         if (app.empty()) return E_FAIL;
         DWORD count{};

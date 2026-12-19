@@ -8,6 +8,7 @@
 #include <iostream>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -59,8 +60,31 @@ public:
     IFACEMETHODIMP EnumItems(IEnumShellItems**) override { return E_NOTIMPL; }
 };
 
+void DumpUtf16(const char* label, const std::wstring& value) {
+    std::cerr << label << " (" << value.size() << " UTF-16 units):";
+    for (const wchar_t ch : value) {
+        std::cerr << " " << std::hex << std::setfill('0') << std::setw(4) << static_cast<std::uint16_t>(ch);
+    }
+    std::cerr << std::dec << std::setfill(' ') << std::endl;
+}
+
 void TestInvoke(IExplorerCommand* command, IShellItemArray* items, const std::filesystem::path& reports,
-                const std::wstring& action, const std::vector<std::wstring>& expectedPaths) {
+                const std::wstring& action) {
+    // PIDL resolution can expand RUNNER~1 / other 8.3 names. Invoke must pass
+    // exactly the path supplied by the Shell, rather than the input to SHParseDisplayName.
+    DWORD itemCount{};
+    Check(SUCCEEDED(items->GetCount(&itemCount)), "fixture selection count");
+    std::vector<std::wstring> expectedPaths;
+    for (DWORD i = 0; i < itemCount; ++i) {
+        IShellItem* item{};
+        Check(SUCCEEDED(items->GetItemAt(i, &item)), "fixture selection item");
+        LPWSTR path{};
+        const HRESULT hr = item->GetDisplayName(SIGDN_FILESYSPATH, &path);
+        item->Release();
+        Check(SUCCEEDED(hr) && path, "fixture Shell display path");
+        expectedPaths.emplace_back(path);
+        CoTaskMemFree(path);
+    }
     std::filesystem::create_directories(reports);
     Check(SetEnvironmentVariableW(L"NOCOMPRESS_SHELL_TEST_REPORT_DIR", reports.c_str()) != FALSE, "fixture environment");
     Check(SUCCEEDED(command->Invoke(items, nullptr)), "Invoke success");
@@ -93,6 +117,10 @@ void TestInvoke(IExplorerCommand* command, IShellItemArray* items, const std::fi
         }
         Check(args[0] == L"--action" && args[1] == action, "fixture action");
         const auto match = std::find(remaining.begin(), remaining.end(), args[2]);
+        if (match == remaining.end()) {
+            DumpUtf16("actual", args[2]);
+            for (const auto& path : remaining) DumpUtf16("expected", path);
+        }
         Check(match != remaining.end(), "fixture exact Unicode path");
         remaining.erase(match);
     }
@@ -179,7 +207,7 @@ int wmain(int argc, wchar_t** argv) {
             Check(std::wstring(icon).find(L"NoCompress.exe") != std::wstring::npos, "icon app path");
             CoTaskMemFree(icon);
             EXPCMDSTATE state{};
-            Check(SUCCEEDED(command->GetState(nullptr, FALSE, &state)) && state == ECS_HIDDEN, "no selection hidden");
+            Check(SUCCEEDED(command->GetState(nullptr, FALSE, &state)) && state == static_cast<EXPCMDSTATE>(ECS_HIDDEN), "no selection hidden");
             const std::vector<std::vector<std::filesystem::path>> selections = {
                 {text}, {zip}, {temp / L"folder.zip"}, {zip, zip2}, {text, zip}
             };
@@ -188,7 +216,7 @@ int wmain(int argc, wchar_t** argv) {
                 Check(SUCCEEDED(command->GetState(items, FALSE, &state)), "get state");
                 items->Release();
                 const bool expected = i < 2 || j == 1 || j == 3;
-                Check(state == (expected ? ECS_ENABLED : ECS_HIDDEN), "selection visibility");
+                Check(state == static_cast<EXPCMDSTATE>(expected ? ECS_ENABLED : ECS_HIDDEN), "selection visibility");
             }
             Check(command->Invoke(nullptr, nullptr) == E_INVALIDARG, "invalid invoke rejected");
             auto invalidItems = Items({text});
@@ -196,16 +224,15 @@ int wmain(int argc, wchar_t** argv) {
             invalidItems->Release();
             if (!registered) {
                 auto single = Items({zip});
-                TestInvoke(command, single, temp / (L"invoke-single-" + std::to_wstring(i)), actions[i], {zip.wstring()});
+                TestInvoke(command, single, temp / (L"invoke-single-" + std::to_wstring(i)), actions[i]);
                 single->Release();
                 auto multiple = Items({zip, zip2});
-                TestInvoke(command, multiple, temp / (L"invoke-multiple-" + std::to_wstring(i)), actions[i],
-                    {zip.wstring(), zip2.wstring()});
+                TestInvoke(command, multiple, temp / (L"invoke-multiple-" + std::to_wstring(i)), actions[i]);
                 multiple->Release();
                 if (i < 2) {
                     const std::wstring path = trailingDirectory.wstring() + L"\\";
                     auto trailing = new DirectorySelection(path);
-                    TestInvoke(command, trailing, temp / (L"invoke-trailing-" + std::to_wstring(i)), actions[i], {path});
+                    TestInvoke(command, trailing, temp / (L"invoke-trailing-" + std::to_wstring(i)), actions[i]);
                     trailing->Release();
                 }
             }

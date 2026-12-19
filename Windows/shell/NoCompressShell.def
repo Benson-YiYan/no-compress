@@ -1,4 +1,4 @@
-LIBRARY "NoCompress.Shell"
+LIBRARY "NoCompress.Shell.dll"
 EXPORTS
     DllGetClassObject PRIVATE
     DllCanUnloadNow PRIVATE
